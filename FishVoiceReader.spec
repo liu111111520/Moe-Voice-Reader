@@ -10,8 +10,9 @@ a = Analysis([str(root / 'desktop_main.py')], pathex=[str(root)],
 # Windows 11 Qt uses the OS ICU. A developer PATH can expose an unrelated
 # unversioned ICU from another application, which must never enter this bundle.
 runtime_names = {'vcruntime140.dll','vcruntime140_1.dll'}
+unused_plugin_names = {'qt6virtualkeyboard.dll','qtvirtualkeyboardplugin.dll','qt6pdf.dll','qpdf.dll'}
 a.binaries = [item for item in a.binaries if not (
-    Path(item[0]).name.lower() in runtime_names | {'icuuc.dll','icuin.dll','ucrtbase.dll'}
+    Path(item[0]).name.lower() in runtime_names | unused_plugin_names | {'icuuc.dll','icuin.dll','ucrtbase.dll'}
     or Path(item[0]).name.lower().startswith(('icudt','api-ms-','ext-ms-')))]
 import PySide6
 qt_directory = Path(PySide6.__file__).parent

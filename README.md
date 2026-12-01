@@ -4,11 +4,17 @@
 
 朗读只使用 Fish Audio 的免费语音合成模型 `s2.1-pro-free`。内置音色「萝莉萌妹」声音清甜，带一点俏皮和笑意。复制聊天回复、文章、论文或代码，按 `Ctrl+Alt+R`，就能听她读给你听。
 
+## 下载与安装
+
+**[下载 Windows 安装包（`.exe`）](https://github.com/liu111111520/Moe-Voice-Reader/releases/latest/download/Moe-Voice-Reader-Setup.exe)**
+
+适用于 **Windows 11 64 位（x64）**。下载后双击安装包，按向导安装，再从开始菜单打开「萌音朗读」。安装包已带上运行库，无需另外安装 Python 或申请管理员权限。
+
+第一次打开时，在设置中填写自己的 Fish Audio API Key 并保存。安装包未做代码签名，Windows 可能显示未知发布者提示。[获取 API Key](https://fish.audio/app/api-keys) · [版本与 SHA-256 校验值](https://github.com/liu111111520/Moe-Voice-Reader/releases/latest)
+
 ## 先听一段
 
-点击视频播放，就能在这里试听「萝莉萌妹」。字幕随朗读切换，进度条可以拖动。如果播放器显示静音，点一下喇叭图标即可听到声音。
-
-https://github.com/user-attachments/assets/2f386605-4b1f-449e-ab37-7e2ffc158f4f
+**[打开 MP3 试听](https://liu111111520.github.io/Moe-Voice-Reader/)**，在网页音频播放器点播放。
 
 这段音频由 `s2.1-pro-free` 使用内置音色实际生成。[Fish Audio 音色页](https://fish.audio/m/f82e3885ac22468eb6c773b96f2c5752/)
 
@@ -22,7 +28,7 @@ https://github.com/user-attachments/assets/2f386605-4b1f-449e-ab37-7e2ffc158f4f
 
 <img src="docs/media/settings.png" width="780" alt="设置页展示 s2.1-pro-free 状态、萝莉萌妹音色和音色市场入口">
 
-## 安装和启动
+## 从源码运行
 
 需要 **Windows 11**、**64 位 Python 3.11** 和自己的 Fish Audio API Key。下载或克隆源码后，在项目目录打开 PowerShell，运行
 
@@ -73,6 +79,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-desktop.ps1
 ```
 
 打包输出位于 `dist\FishVoiceReader`。移动打包版时，请保留 EXE 和同目录的 `_internal` 文件夹。离线自检会生成 JSON 报告和测试界面截图。
+
+要生成双击安装包，先完成上面的打包步骤，再用 NSIS 3.13 执行 `scripts/build-installer.ps1`，通过 `-MakeNsisPath` 指定 `makensis.exe` 的路径。安装包和校验值输出到 `dist/installer`。[运行库许可证与对应源码](installer/THIRD-PARTY-NOTICES.txt)
 
 ## 许可证
 
