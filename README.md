@@ -18,7 +18,9 @@ https://github.com/user-attachments/assets/72ea63e2-28ac-4ccb-83dc-8f67d9fe3bd2
 
 适用于 **Windows 11 64 位（x64）**。下载后双击安装包，按向导安装，再从开始菜单打开「萌音朗读」。安装包已带上运行库，无需另外安装 Python 或申请管理员权限。
 
-第一次打开时，在设置中填写自己的 Fish Audio API Key 并保存。安装包未做代码签名，Windows 可能显示未知发布者提示。[版本与 SHA-256 校验值](https://github.com/liu111111520/Moe-Voice-Reader/releases/latest)
+第一次打开时，在设置中填写自己的 Fish Audio API Key 并保存。 **保存后，应用只使用 Fish Audio S2.1 Pro Free（`s2.1-pro-free`）合成语音，官方 API 价格为 $0，无需充值。** [获取 API Key](https://fish.audio/app/api-keys) · [官方 API 定价](https://fish.audio/app/developers/)
+
+安装包未做代码签名，Windows 可能显示未知发布者提示。[版本与 SHA-256 校验值](https://github.com/liu111111520/Moe-Voice-Reader/releases/latest)
 
 ## 界面预览
 
