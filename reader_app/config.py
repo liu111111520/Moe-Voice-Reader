@@ -1,0 +1,163 @@
+from __future__ import annotations
+
+import base64
+import ctypes
+from ctypes import wintypes
+from dataclasses import asdict, dataclass
+import json
+import os
+from pathlib import Path
+import re
+
+MODEL = "s2.1-pro-free"
+VOICE = "f82e3885ac22468eb6c773b96f2c5752"
+DEFAULT_HOME = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "FishVoiceReader"
+
+
+class ReaderError(Exception):
+    pass
+
+
+def validate_voice_id(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[a-f0-9]{32}", value):
+        raise ReaderError("音色 ID 必须为 32 位小写十六进制字符。")
+
+
+def valid_sentence_gap(value):
+    return type(value) in (int,float) and 0<=value<=60 and value*2%1==0
+
+
+def protect(data: bytes, decrypt=False) -> bytes:
+    if os.name != "nt":
+        raise ReaderError("密钥加密需要 Windows DPAPI。")
+    class Blob(ctypes.Structure):
+        _fields_ = [("size", wintypes.DWORD), ("data", ctypes.POINTER(ctypes.c_ubyte))]
+    raw = (ctypes.c_ubyte * len(data)).from_buffer_copy(data)
+    incoming, outgoing = Blob(len(data), raw), Blob()
+    crypt = ctypes.WinDLL("crypt32", use_last_error=True)
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    function = crypt.CryptUnprotectData if decrypt else crypt.CryptProtectData
+    function.argtypes = [ctypes.POINTER(Blob), ctypes.c_void_p, ctypes.c_void_p,
+                         ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(Blob)]
+    function.restype = wintypes.BOOL
+    kernel.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel.LocalFree.restype = ctypes.c_void_p
+    if not function(ctypes.byref(incoming), None, None, None, None, 1, ctypes.byref(outgoing)):
+        raise ReaderError("无法加密或解密 API Key，请在当前 Windows 用户下重新保存。")
+    try:
+        return ctypes.string_at(outgoing.data, outgoing.size)
+    finally:
+        kernel.LocalFree(outgoing.data)
+
+
+@dataclass
+class Settings:
+    version: int = 1
+    model: str = MODEL
+    voice_id: str = VOICE
+    key_cipher: str = ""
+    cache_limit_mb: int = 512
+    speed: float = 1.0
+    volume: int = 80
+    sentence_gap_seconds: float = 1.0
+    restore_progress: bool = True
+    close_to_tray: bool = True
+    use_system_proxy: bool = True
+    last_import: str = ""
+    floating_player: bool = True
+    clear_cache_on_start_and_exit: bool = True
+
+
+class ConfigStore:
+    def __init__(self, home: Path):
+        self.home = home.resolve()
+        self.directory = self.home / "data" / "desktop"
+        self.directory.mkdir(parents=True, exist_ok=True)
+        self.path = self.directory / "config.json"
+        self.load_error = ""
+        self.settings = Settings()
+        try:
+            values = json.loads(self.path.read_text(encoding="utf-8"))
+            if not isinstance(values, dict):
+                raise ValueError()
+            if "clear_cache_on_start_and_exit" not in values:
+                startup = values.get("clear_cache_on_start", True)
+                shutdown = values.get("clear_cache_on_exit", False)
+                if type(startup) is not bool or type(shutdown) is not bool:
+                    raise ValueError()
+                values["clear_cache_on_start_and_exit"] = startup or shutdown
+            self.settings = Settings(**{name: value for name, value in values.items() if name in Settings.__dataclass_fields__})
+            self.validate()
+        except FileNotFoundError:
+            self._migrate_env()
+        except (OSError, ValueError, TypeError, ReaderError):
+            self.settings = Settings()
+            self.load_error = "本地配置无效，请在设置中重新保存；远程请求已禁止。"
+
+    def _migrate_env(self):
+        legacy = self.home / ".env"
+        if not legacy.is_file():
+            return
+        values = {}
+        for line in legacy.read_text(encoding="utf-8-sig").splitlines():
+            if line.strip() and not line.lstrip().startswith("#") and "=" in line:
+                name, value = line.split("=", 1)
+                values[name.strip()] = value.strip().strip("\"'")
+        key = values.get("FISH_API_KEY", "")
+        if values.get("FISH_MODEL") == MODEL and key:
+            self.set_key(key)
+            self.save()
+
+    def validate(self):
+        cfg = self.settings
+        if self.load_error:
+            raise ReaderError(self.load_error)
+        if cfg.model != MODEL:
+            raise ReaderError("模型配置不符：只允许 s2.1-pro-free，已禁止远程调用。")
+        validate_voice_id(cfg.voice_id)
+        if not isinstance(cfg.cache_limit_mb, int) or not 64 <= cfg.cache_limit_mb <= 10240:
+            raise ReaderError("缓存上限必须为 64～10240 MB。")
+        if not isinstance(cfg.speed, (int, float)) or not .5 <= cfg.speed <= 1.5:
+            raise ReaderError("语速必须为 0.5～1.5 倍。")
+        if type(cfg.volume) is not int or not 0<=cfg.volume<=100:
+            raise ReaderError("音量必须为0～100。")
+        if not valid_sentence_gap(cfg.sentence_gap_seconds):
+            raise ReaderError("句间停顿必须在0～60秒之间，以0.5秒为单位。")
+        if not all(type(value) is bool for value in (cfg.floating_player, cfg.clear_cache_on_start_and_exit,
+                                                    cfg.restore_progress, cfg.close_to_tray, cfg.use_system_proxy)):
+            raise ReaderError("本地开关设置无效。")
+        if not all(isinstance(value, str) for value in (cfg.key_cipher, cfg.last_import)):
+            raise ReaderError("本地配置格式无效。")
+
+    def save(self):
+        self.validate()
+        temporary = self.path.with_suffix(".json.part")
+        temporary.write_text(json.dumps(asdict(self.settings), ensure_ascii=False, indent=2), encoding="utf-8")
+        temporary.replace(self.path)
+
+    def set_key(self, key: str):
+        key = key.strip()
+        if not key or not key.isascii() or any(char.isspace() for char in key):
+            raise ReaderError("API Key 为空或格式错误，请只在本地设置中填写。")
+        self.settings.key_cipher = base64.b64encode(protect(key.encode())).decode("ascii")
+
+    def get_key(self) -> str:
+        if not self.settings.key_cipher:
+            raise ReaderError("请先在设置页填写并保存 Fish Audio API Key。")
+        try:
+            return protect(base64.b64decode(self.settings.key_cipher, validate=True), decrypt=True).decode()
+        except (ValueError, UnicodeError):
+            raise ReaderError("无法解密本地 Key，请重新填写并保存。") from None
+
+    def validate_disk_model(self):
+        # Recheck the persisted model immediately before every remote request.
+        if self.path.is_file():
+            try:
+                stored = json.loads(self.path.read_text(encoding="utf-8"))
+                if not isinstance(stored, dict):
+                    raise ValueError()
+            except (OSError, ValueError):
+                raise ReaderError("无法读取本地模型配置，请在设置中重新保存。") from None
+            if stored.get("model") != MODEL:
+                raise ReaderError("配置文件中的模型不是 s2.1-pro-free，已禁止远程调用。")
+        self.validate()
