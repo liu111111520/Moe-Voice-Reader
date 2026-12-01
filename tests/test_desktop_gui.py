@@ -97,8 +97,8 @@ class GuiTests(unittest.TestCase):
         self.window.restore_import_button.click()
         self.assertIs(self.window.reading_pages.currentWidget(), self.window.conversation_panel)
 
-    def test_launch_guides_missing_key_and_never_probes_until_requested(self):
-        self.window.open_from_launcher()
+    def test_new_launch_checks_model_once_and_guides_missing_key(self):
+        self.window.open_from_launcher(check_on_launch=True)
         self.assertTrue(self.window.isVisible())
         self.assertIs(self.window.tabs.currentWidget(), self.window.settings_tab)
         self.assertIs(self.window.focusWidget(), self.window.key_input)
@@ -113,9 +113,12 @@ class GuiTests(unittest.TestCase):
         self.window.open_from_launcher()
         self.assertFalse(self.probe.calls)
         self.assertEqual(self.window.floating.model_status.text(), '模型待检测')
-        self.window.check_model()
+        self.window.open_from_launcher(check_on_launch=True)
+        self.window.open_from_launcher()
         self.assertEqual(self.probe.calls, ['你好。'])
         self.assertTrue(wait_for(lambda: self.window.floating.model_status.text() == '模型可用'))
+        self.window.open_from_launcher()
+        self.assertEqual(self.probe.calls, ['你好。'])
         self.assertEqual(ConfigStore(self.home).get_key(), 'offline-key-test')
         self.assertFalse(self.reads)
         self.assertFalse(self.api.calls)

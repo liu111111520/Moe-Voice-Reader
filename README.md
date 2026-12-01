@@ -1,35 +1,70 @@
 # 萌妹朗读助手
 
-Windows 11 剪贴板朗读应用。复制 ChatGPT 回答或其他文本，按快捷键即可用 Fish Audio 逐句朗读。支持暂停、切句、速度、音量、句间停顿和续播。
+**用 Fish Audio 的免费模型，把 ChatGPT 的回答读成甜甜的萌妹音。**
+
+朗读只使用 Fish Audio 的免费语音合成模型 `s2.1-pro-free`。内置音色「萝莉萌妹」声音清甜，带一点俏皮和笑意。复制一段回答，按 `Ctrl+Alt+R`，就能听她读给你听。
+
+## 先听一段
+
+**[▶ 试听「萝莉萌妹」 · 约 9 秒（MP3）](docs/media/mengmei-demo.mp3?raw=true)**
+
+“欸，先别划走嘛。你负责挑想听的，我负责念给你听。怎么样，再听我读一小段？”
+
+这段音频由 `s2.1-pro-free` 使用内置音色实际生成。[Fish Audio 音色页](https://fish.audio/m/f82e3885ac22468eb6c773b96f2c5752/)
+
+## 界面预览
+
+**悬浮播放器**会突出显示正在读的句子。播放、切句、语速、音量和句间停顿都可以直接调整。
+
+<img src="docs/media/player.png" width="460" alt="悬浮播放器正在朗读，显示当前句、进度和播放控制">
+
+**设置页**可以查看免费模型状态、填写 API Key、恢复内置音色或打开音色市场。
+
+<img src="docs/media/settings.png" width="780" alt="设置页展示 s2.1-pro-free 状态、萝莉萌妹音色和音色市场入口">
 
 ## 安装和启动
 
-需要 Windows 11 和 64 位 Python 3.11。下载或克隆源码后，在项目目录打开 PowerShell，运行
+需要 **Windows 11**、**64 位 Python 3.11** 和自己的 Fish Audio API Key。下载或克隆源码后，在项目目录打开 PowerShell，运行
 
 ```powershell
 py -3.11 -m venv .venv-desktop
 .\.venv-desktop\Scripts\python.exe -m pip install -r requirements-desktop.txt
 ```
 
-双击 `desktop-reader.cmd`。在设置里填写自己的 Fish Audio API Key 并保存。内置音色是「萝莉萌妹」，ID 为 `f82e3885ac22468eb6c773b96f2c5752`。在「音色市场」选好其他音色后可复制其 `reference_id`，也可以随时填回内置音色。
+1. 双击 `desktop-reader.cmd` 打开播放器。
+2. 第一次使用，在设置中粘贴 Fish Audio API Key，点击「保存本地设置」。[获取 API Key](https://fish.audio/app/api-keys)
+3. 在 ChatGPT 点击回答的复制按钮，然后按 `Ctrl+Alt+R`，或点播放器右上角的剪贴板图标。普通文本也可以用同样的方式朗读。
 
-- `Ctrl+Alt+R` 读取剪贴板并开始朗读
-- `Ctrl+Alt+P` 暂停或继续
-- `Ctrl+Alt+S` 停止
+## 朗读和换音色
 
-音量和句间停顿在播放器里调节。设置里的自动清理开关默认启用，在启动和彻底退出时清理本应用的音频缓存。窗口缩到托盘时仍可后台使用。
+| 操作 | 快捷键 |
+| --- | --- |
+| 读取当前剪贴板并朗读 | `Ctrl+Alt+R` |
+| 暂停或继续 | `Ctrl+Alt+P` |
+| 停止朗读 | `Ctrl+Alt+S` |
 
-## 网络、计费和本地数据
+- **想从中间开始**，可以在「剪贴板预览」先读取文字，再选起始句。播放器也可以上一句或下一句。
+- **想换个声音**，在设置里打开「音色市场」，复制选中的 `reference_id`，填入并保存。可以点「测试已保存音色」试听。[Fish Audio 音色库](https://fish.audio/app/voice-library/)
+- **想换回萌妹音**，点「填入内置音色」再保存。内置 ID 始终是 `f82e3885ac22468eb6c773b96f2c5752`。
+- **想后台听**，可以把窗口缩到系统托盘。彻底退出可使用托盘菜单。
 
-程序在打开窗口或保存设置时只检查本地是否已配置 Key，启动时不读取剪贴板，也不发送合成请求。主动朗读时，程序把未命中缓存的文本片段发给 Fish Audio。「重新检测模型」会发送固定短句「你好。」进行一次实际合成。音色试听也可能调用合成服务。
+## 免费模型与自动检测
 
-应用固定请求 `s2.1-pro-free`，每次远程合成前核对 Fish Audio 的官方价格表。无法确认价格为 $0 时，应用会停止该次合成。可用性和最终计费由 Fish Audio 决定。
+- **每次新启动自动检测。** 已保存 Key 时，先核对官方价格，再用固定短句「你好。」验证能否实际生成音频，结果显示在播放器上。恢复已运行的窗口会沿用本次检测结果。
+- **每次合成都要核价。** 程序固定请求 `s2.1-pro-free`。官方价格表确认它为 `$0` 才发出合成请求，程序也不会切换到付费模型。
+- **状态不确定时可以重新检测。** 临时断网、限流或价格表读取失败时，界面会显示对应原因。免费模型的可用范围和最终计费由 Fish Audio 决定。[Fish Audio 官方价格表](https://docs.fish.audio/developer-guide/models-pricing/pricing-and-rate-limits)
 
-Key 使用 Windows 当前用户的 DPAPI 加密保存。应用会保留本地播放进度和未清理的音频缓存。直接运行 EXE 或 `desktop_main.py` 默认使用 `%LOCALAPPDATA%\FishVoiceReader`。使用 `desktop-reader.cmd` 时，数据保存在启动脚本所在目录下的 `data` 里。也可通过 `--home` 指定其他目录。
+## 隐私和缓存
+
+程序在启动时不会读取剪贴板。自动检测只使用固定测试短句。朗读时，程序把未命中缓存的文本片段发给 Fish Audio。手动检测和试听也可能发起合成请求。
+
+API Key 使用当前 Windows 用户的 DPAPI 加密保存在本机。直接运行 EXE 或 `desktop_main.py` 时，默认数据目录为 `%LOCALAPPDATA%\FishVoiceReader`。通过 `desktop-reader.cmd` 启动时，数据放在脚本所在目录下的 `data` 中。也可以用 `--home` 指定位置。
+
+自动清理默认开启，在启动和彻底退出时清理音频缓存。缓存上限、手动清理和打开缓存目录都在设置页。音量、语速和句间停顿在播放器中调整。
 
 ## 测试和打包
 
-在普通的 Windows 桌面会话中运行以下命令。测试使用程序生成的静音 MP3 和模拟网络响应，无需 API Key 或已生成的音频。
+在普通 Windows 桌面会话中运行以下命令。离线测试使用程序生成的静音 MP3 和模拟网络，可在没有 API Key 的情况下运行。
 
 ```powershell
 .\.venv-desktop\Scripts\python.exe -m unittest discover -s tests -p 'test_desktop*.py'
@@ -37,8 +72,8 @@ Key 使用 Windows 当前用户的 DPAPI 加密保存。应用会保留本地播
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-desktop.ps1
 ```
 
-打包输出位于 `dist\FishVoiceReader`。复制打包版时，保留 EXE 和同目录的 `_internal` 文件夹。离线自检会生成报告和测试界面截图。
+打包输出位于 `dist\FishVoiceReader`。移动打包版时，请保留 EXE 和同目录的 `_internal` 文件夹。离线自检会生成 JSON 报告和测试界面截图。
 
-公开仓库维护 Windows 桌面版。早期的 Edge 扩展和 Node 代理属于历史原型。
+## 许可证
 
-项目源代码采用 [MIT 许可证](LICENSE)。Fish Audio 的在线服务和音色适用其各自条款。
+项目源码采用 [MIT 许可证](LICENSE)。试听音频仅用于展示本项目的朗读效果。Fish Audio 在线服务、音色与音频的使用适用其各自的条款。[Fish Audio 服务条款](https://fish.audio/terms/)

@@ -86,7 +86,7 @@ class ReaderWindow(QMainWindow):
         self.model_check_timer = QTimer(self)
         self.model_check_timer.setSingleShot(True)
         self.model_check_timer.timeout.connect(self._model_check_timed_out)
-        self._model_status("pending", "模型待检测", "可在设置中手动检测。")
+        self._model_status("pending", "模型待检测", "启动时自动核对，也可以在设置中重新检测。")
         self.engine.changed.connect(self._state)
         self.engine.error.connect(self._error)
         if tray and QSystemTrayIcon.isSystemTrayAvailable(): self._create_tray()
@@ -336,11 +336,13 @@ class ReaderWindow(QMainWindow):
             self.raise_()
         self.activateWindow()
 
-    def open_from_launcher(self):
+    def open_from_launcher(self, *, check_on_launch=False):
         if self._shutdown_pending:
             return
         self.show_floating()
-        if not self.model_check_timer.isActive():
+        if check_on_launch:
+            self.check_model(guide_key=True)
+        elif not self.model_check_timer.isActive():
             self._prepare_model_check(guide_key=True)
 
     def show_model_settings(self):
@@ -365,8 +367,8 @@ class ReaderWindow(QMainWindow):
             self._model_status("pending", "模型待检测", "可在设置中手动检测，或直接开始朗读。")
         return True
 
-    def check_model(self):
-        if self._shutdown_pending or self.model_check_timer.isActive() or not self._prepare_model_check():
+    def check_model(self, *, guide_key=False):
+        if self._shutdown_pending or self.model_check_timer.isActive() or not self._prepare_model_check(guide_key=guide_key):
             return
         self._model_status("pending", "正在检测模型", "核对官方免费价格并尝试合成一句测试文字。")
         self.model_check_timer.start(25000)

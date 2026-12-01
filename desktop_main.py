@@ -33,7 +33,7 @@ def main():
     try:
         config = ConfigStore(args.home)
         window = ReaderWindow(config, register_hotkeys=not args.no_hotkeys, tray=not args.no_tray)
-        window.open_from_launcher()
+        window.open_from_launcher(check_on_launch=True)
         result = app.exec()
     except Exception as error:
         message = str(error) if isinstance(error, ReaderError) else "启动失败，请检查本地文件权限或重新启动。"

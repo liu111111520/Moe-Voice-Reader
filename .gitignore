@@ -2,6 +2,7 @@
 .env.*
 !.env.example
 *.mp3
+!/docs/media/mengmei-demo.mp3
 *.part
 reports/
 .stage1-attempted
