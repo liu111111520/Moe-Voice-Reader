@@ -4,6 +4,12 @@
 
 朗读只使用 Fish Audio 的免费语音合成模型 `s2.1-pro-free`。内置音色「萝莉萌妹」声音清甜，带一点俏皮和笑意。复制聊天回复、文章、论文或代码，按 `Ctrl+Alt+R`，就能听她读给你听。
 
+## 先听一段
+
+**[打开 MP3 试听](https://liu111111520.github.io/Moe-Voice-Reader/)**，在网页音频播放器点播放。
+
+这段音频由 `s2.1-pro-free` 使用内置音色实际生成。[Fish Audio 音色页](https://fish.audio/m/f82e3885ac22468eb6c773b96f2c5752/)
+
 ## 下载与安装
 
 **[下载 Windows 安装包（`.exe`）](https://github.com/liu111111520/Moe-Voice-Reader/releases/latest/download/Moe-Voice-Reader-Setup.exe)**
@@ -11,12 +17,6 @@
 适用于 **Windows 11 64 位（x64）**。下载后双击安装包，按向导安装，再从开始菜单打开「萌音朗读」。安装包已带上运行库，无需另外安装 Python 或申请管理员权限。
 
 第一次打开时，在设置中填写自己的 Fish Audio API Key 并保存。安装包未做代码签名，Windows 可能显示未知发布者提示。[获取 API Key](https://fish.audio/app/api-keys) · [版本与 SHA-256 校验值](https://github.com/liu111111520/Moe-Voice-Reader/releases/latest)
-
-## 先听一段
-
-**[打开 MP3 试听](https://liu111111520.github.io/Moe-Voice-Reader/)**，在网页音频播放器点播放。
-
-这段音频由 `s2.1-pro-free` 使用内置音色实际生成。[Fish Audio 音色页](https://fish.audio/m/f82e3885ac22468eb6c773b96f2c5752/)
 
 ## 界面预览
 
