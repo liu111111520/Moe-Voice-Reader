@@ -3,7 +3,7 @@ from __future__ import annotations
 from PySide6.QtCore import QRect, QSize, QTimer, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QApplication,QHBoxLayout,QLabel,QProgressBar,QPushButton,QSlider,QVBoxLayout,QWidget,QSizeGrip,QDoubleSpinBox,QGraphicsScene
-from . import VERSION
+from . import APP_NAME, VERSION
 from .playback_ui import PlayerButton, SentenceView
 from .theme import dark_titlebar
 from .scaling import ScaledView
@@ -32,7 +32,7 @@ class FloatingPlayer(QWidget):
                          Qt.WindowType.WindowMinimizeButtonHint | Qt.WindowType.WindowCloseButtonHint)
         self.main=main
         self.setStyleSheet(main.styleSheet())
-        self.setWindowTitle("萌妹朗读助手 " + VERSION)
+        self.setWindowTitle(f"{APP_NAME} {VERSION}")
         self.setWindowIcon(main.windowIcon())
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setMinimumSize(self.MIN_WIDTH,self.MIN_HEIGHT)

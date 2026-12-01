@@ -1,2 +1,3 @@
 """Windows clipboard reader; no client injection and no OpenAI API usage."""
-VERSION = "1.8.1"
+APP_NAME = "萌音朗读"
+VERSION = "1.8.2"

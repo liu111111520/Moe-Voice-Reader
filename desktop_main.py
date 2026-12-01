@@ -6,13 +6,14 @@ import sys
 
 from PySide6.QtWidgets import QApplication, QMessageBox
 
+from reader_app import APP_NAME
 from reader_app.config import ConfigStore, DEFAULT_HOME, ReaderError
 from reader_app.window import ReaderWindow
 from reader_app.win32 import SingleInstance
 
 
 def main():
-    parser = argparse.ArgumentParser(description="萌妹音色 Windows 剪贴板朗读助手")
+    parser = argparse.ArgumentParser(description=f"{APP_NAME} · Windows 剪贴板朗读")
     parser.add_argument("--home", type=Path, default=DEFAULT_HOME)
     parser.add_argument("--no-hotkeys", action="store_true")
     parser.add_argument("--no-tray", action="store_true")
@@ -20,7 +21,7 @@ def main():
     parser.add_argument("--check-connection", type=Path, help="显式只读检查官方免费价格和余额，保存报告；不调用 TTS")
     args = parser.parse_args()
     # Qt media playback only. No local language or voice model is loaded.
-    app = QApplication(sys.argv[:1]); app.setApplicationName("萌妹朗读助手"); app.setOrganizationName("LocalVoiceReader")
+    app = QApplication(sys.argv[:1]); app.setApplicationName(APP_NAME); app.setOrganizationName("LocalVoiceReader")
     if args.self_check:
         from reader_app.diagnostics import run
         return run(args.self_check)

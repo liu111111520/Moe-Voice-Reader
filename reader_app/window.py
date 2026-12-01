@@ -17,7 +17,7 @@ from .storage import Library
 from .text import Message, load_conversation, validate_text
 from .win32 import NativeControls, show_topmost
 from .floating import FloatingPlayer
-from . import VERSION
+from . import APP_NAME, VERSION
 from .theme import apply_dark_palette,dark_titlebar
 
 STYLE = """
@@ -74,7 +74,7 @@ class ReaderWindow(QMainWindow):
         self.last_state = ""
         self.tray = None
         self.native = None
-        self.setWindowTitle(f"萌妹朗读助手 {VERSION} · 设置")
+        self.setWindowTitle(f"{APP_NAME} {VERSION} · 设置")
         self.setWindowIcon(app_icon())
         self.setAttribute(Qt.WidgetAttribute.WA_QuitOnClose, False)
         self.resize(820, 690); self.setMinimumSize(680, 490)
@@ -434,13 +434,13 @@ class ReaderWindow(QMainWindow):
         self.statusBar().showMessage(message)
         self.floating.show_error(message)
         if self.tray and not self.isVisible() and (not self.floating.isVisible() or self.floating.isMinimized()):
-            self.tray.showMessage("萌妹朗读助手", message, QSystemTrayIcon.MessageIcon.Warning, 8000)
+            self.tray.showMessage(APP_NAME, message, QSystemTrayIcon.MessageIcon.Warning, 8000)
 
     def closes_to_tray(self):
         return self.tray is not None and self.config.settings.close_to_tray
 
     def _create_tray(self):
-        self.tray = QSystemTrayIcon(self.windowIcon(), self); self.tray.setToolTip("萌妹朗读助手 · Ctrl+Alt+R")
+        self.tray = QSystemTrayIcon(self.windowIcon(), self); self.tray.setToolTip(f"{APP_NAME} · Ctrl+Alt+R")
         menu = QMenu()
         for text, callback in [("打开悬浮播放器", self.show_floating), ("设置", self.show_settings), ("朗读剪贴板", self.read_clipboard), ("暂停 / 继续", self.engine.pause_toggle), ("停止", self.engine.stop), ("退出程序", self.quit_app)]:
             action = QAction(text, menu); action.triggered.connect(lambda _checked=False, fn=callback: self.safe(fn)); menu.addAction(action)
