@@ -6,9 +6,11 @@
 
 ## 先听一段
 
-**[打开 MP3 试听](https://liu111111520.github.io/Moe-Voice-Reader/)**，在网页音频播放器点播放。
+点 ▶ 在这里试听。GitHub 播放器默认静音，点扬声器图标开启声音。
 
-这段音频由 `s2.1-pro-free` 使用内置音色实际生成。[Fish Audio 音色页](https://fish.audio/m/f82e3885ac22468eb6c773b96f2c5752/)
+https://github.com/user-attachments/assets/72ea63e2-28ac-4ccb-83dc-8f67d9fe3bd2
+
+这段音频由 `s2.1-pro-free` 使用内置音色实际生成。[下载原始 MP3](docs/media/mengmei-demo.mp3?raw=true) · [Fish Audio 音色页](https://fish.audio/m/f82e3885ac22468eb6c773b96f2c5752/)
 
 ## 下载与安装
 
