@@ -5,7 +5,6 @@ const currentTime = document.querySelector('#current-time');
 const duration = document.querySelector('#duration');
 const caption = document.querySelector('#caption');
 const status = document.querySelector('#status');
-const cueList = document.querySelector('#cue-list');
 
 let cues = [];
 let currentCue = -1;
@@ -28,13 +27,11 @@ function update() {
   play.textContent = audio.paused ? (audio.ended ? '重播' : '播放') : '暂停';
 
   const atEnd = audio.ended || position >= cues.at(-1)?.end;
-  const index = atEnd ? cues.length - 1 : cues.findIndex(cue => position >= cue.start && position < cue.end);
+  const index = position === 0 && audio.paused ? -1
+    : atEnd ? cues.length - 1 : cues.findIndex(cue => position >= cue.start && position < cue.end);
   if (index === currentCue) return;
-  cueList.children[currentCue]?.firstElementChild.removeAttribute('aria-current');
   currentCue = index;
-  if (index < 0) return;
-  caption.textContent = cues[index].text;
-  cueList.children[index].firstElementChild.setAttribute('aria-current', 'true');
+  caption.textContent = cues[index]?.text ?? '点击播放开始试听';
 }
 
 function updateDuration() {
@@ -74,27 +71,9 @@ document.querySelector('#controls').hidden = false;
 updateDuration();
 
 try {
-  const response = await fetch('media/captions.json');
+  const response = await fetch('media/captions.json?v=3');
   if (!response.ok) throw new Error('Subtitle request failed');
   cues = await response.json();
-  for (const cue of cues) {
-    const item = document.createElement('li');
-    const button = document.createElement('button');
-    const time = document.createElement('time');
-    const text = document.createElement('span');
-    button.type = 'button';
-    button.className = 'cue';
-    time.textContent = formatTime(cue.start);
-    text.textContent = cue.text;
-    button.append(time, text);
-    button.addEventListener('click', () => {
-      audio.currentTime = cue.start;
-      update();
-    });
-    item.append(button);
-    cueList.append(item);
-  }
-  document.querySelector('#transcript').hidden = false;
   update();
 } catch {
   showStatus('字幕加载失败，仍可播放音频。');

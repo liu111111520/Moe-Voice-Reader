@@ -6,9 +6,9 @@
 
 ## 先听一段
 
-**[在浏览器试听「萝莉萌妹」](https://liu111111520.github.io/Moe-Voice-Reader/)**。网页播放器支持播放、暂停、拖动进度和逐段字幕，点击台词可以跳到对应位置。
+点击视频播放，就能在这里试听「萝莉萌妹」。字幕随朗读切换，进度条可以拖动。
 
-“呐~哥哥，今晚还要一个人盯着屏幕看 AI 回复吗？”
+https://github.com/user-attachments/assets/2f386605-4b1f-449e-ab37-7e2ffc158f4f
 
 这段音频由 `s2.1-pro-free` 使用内置音色实际生成。[Fish Audio 音色页](https://fish.audio/m/f82e3885ac22468eb6c773b96f2c5752/)
 

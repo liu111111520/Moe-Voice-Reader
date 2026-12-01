@@ -6,8 +6,8 @@
   <meta name="description" content="在浏览器试听萌音朗读的内置萌妹音色，支持拖动进度和同步字幕。">
   <meta name="color-scheme" content="dark">
   <title>萌音朗读 · 音色试听</title>
-  <link rel="stylesheet" href="preview.css">
-  <script type="module" src="preview.js"></script>
+  <link rel="stylesheet" href="preview.css?v=3">
+  <script type="module" src="preview.js?v=3"></script>
 </head>
 <body>
   <main>
@@ -18,8 +18,8 @@
     </header>
 
     <section class="player" aria-label="音色试听">
-      <div class="caption" id="caption" aria-live="polite">呐~哥哥，今晚还要一个人盯着屏幕看 AI 回复吗？</div>
-      <audio id="audio" controls preload="metadata" src="media/mengmei-demo.mp3?v=2">你的浏览器不支持音频播放。</audio>
+      <div class="caption" id="caption" aria-live="polite">点击播放开始试听</div>
+      <audio id="audio" controls preload="metadata" src="media/mengmei-demo.mp3?v=3">你的浏览器不支持音频播放。</audio>
       <div class="controls" id="controls" hidden>
         <button type="button" class="play" id="play">播放</button>
         <div class="timeline">
@@ -30,10 +30,6 @@
       <p id="status" class="status" role="status" hidden></p>
     </section>
 
-    <section class="transcript" id="transcript" hidden>
-      <header><h2>朗读台词</h2><p>点击任意一段跳转</p></header>
-      <ol id="cue-list"></ol>
-    </section>
   </main>
 </body>
 </html>
