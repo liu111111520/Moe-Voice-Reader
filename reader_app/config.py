@@ -12,6 +12,13 @@ import re
 MODEL = "s3-pro-free"
 LEGACY_MODEL = "s2.1-pro-free"
 VOICE = "f82e3885ac22468eb6c773b96f2c5752"
+VOICE_PRESETS = (
+    ("甜妹（默认）", VOICE),
+    ("清冷御姐", "6d3b9742ddb841088cb9ff2dd43fa1a2"),
+    ("暖男", "75a9a6810394471d9d7e81d2d3422916"),
+    ("冷面总裁", "e1774c82a5b84fc3906fa1cf8a1092a0"),
+)
+VOICE_PRESET_NAMES = {voice_id: label for label, voice_id in VOICE_PRESETS}
 DEFAULT_HOME = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "FishVoiceReader"
 
 
@@ -56,6 +63,7 @@ class Settings:
     version: int = 1
     model: str = MODEL
     voice_id: str = VOICE
+    custom_voice_id: str = ""
     key_cipher: str = ""
     cache_limit_mb: int = 512
     speed: float = 1.0
@@ -87,6 +95,9 @@ class ConfigStore:
                 if type(startup) is not bool or type(shutdown) is not bool:
                     raise ValueError()
                 values["clear_cache_on_start_and_exit"] = startup or shutdown
+            active_voice = values.get("voice_id", VOICE)
+            if "custom_voice_id" not in values and isinstance(active_voice, str) and active_voice not in VOICE_PRESET_NAMES:
+                values["custom_voice_id"] = active_voice
             migrate_model = values.get("model") == LEGACY_MODEL
             if migrate_model:
                 values["model"] = MODEL
@@ -121,6 +132,8 @@ class ConfigStore:
         if cfg.model != MODEL:
             raise ReaderError(f"模型配置不符：只允许 {MODEL}，已禁止远程调用。")
         validate_voice_id(cfg.voice_id)
+        if cfg.custom_voice_id != "":
+            validate_voice_id(cfg.custom_voice_id)
         if not isinstance(cfg.cache_limit_mb, int) or not 64 <= cfg.cache_limit_mb <= 10240:
             raise ReaderError("缓存上限必须为 64～10240 MB。")
         if not isinstance(cfg.speed, (int, float)) or not .5 <= cfg.speed <= 1.5:

@@ -12,7 +12,7 @@ from PySide6.QtGui import QHelpEvent
 from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtWidgets import QApplication, QPushButton, QSystemTrayIcon, QToolTip, QWidget
 
-from reader_app.config import ConfigStore, ReaderError, VOICE
+from reader_app.config import ConfigStore, ReaderError, VOICE, VOICE_PRESETS
 from reader_app.diagnostics import offline_sample_mp3
 from reader_app.storage import Library, audio_key
 from reader_app.text import Message
@@ -34,13 +34,13 @@ def wait_for(condition, timeout=5000):
 class FakeApi(QObject):
     notice = Signal(str)
     def __init__(self):
-        super().__init__(); self.calls=[]; self.epoch=0; self.pending=0; self.maximum=0
+        super().__init__(); self.calls=[]; self.voice_calls=[]; self.epoch=0; self.pending=0; self.maximum=0
         self.delays=[]; self.fail_at=None; self.failure_kind=''; self.fail_kind='network'
         self.failure_status = None; self.fail_status = None; self.audio = SAMPLE
     def cancel(self): self.epoch+=1; self.pending=0
     def set_proxy(self): pass
     def synthesize(self, text, voice, success, failure):
-        epoch=self.epoch; self.calls.append(text); self.pending+=1; self.maximum=max(self.maximum,self.pending)
+        epoch=self.epoch; self.calls.append(text); self.voice_calls.append(voice); self.pending+=1; self.maximum=max(self.maximum,self.pending)
         call_number=len(self.calls)
         def finish():
             if epoch == self.epoch:
@@ -124,28 +124,64 @@ class GuiTests(unittest.TestCase):
         self.assertFalse(self.api.calls)
         self.assertEqual(self.window.library.stats()['count'], 0)
 
-    def test_market_links_and_permanent_voice_preset(self):
+    def test_market_links_and_voice_presets(self):
         window = self.window
         self.assertEqual(window.voice_input.text(), VOICE)
-        links = ["https://fish.audio/app/voice-library/", f"https://fish.audio/m/{VOICE}/"]
+        self.assertEqual(window.voice_preset.currentData(), VOICE)
+        self.assertEqual(window.voice_preset.count(), 5)
+        links = ["https://fish.audio/app/voice-library/"] + [
+            f"https://fish.audio/m/{voice_id}/" for _, voice_id in VOICE_PRESETS
+        ]
         with patch('reader_app.window.QDesktopServices.openUrl') as open_url:
             for action in window.voice_market_button.menu().actions():
                 action.trigger()
             self.assertEqual([call.args[0].toString() for call in open_url.call_args_list], links)
 
+        for name, voice_id in VOICE_PRESETS:
+            window.voice_preset.setCurrentIndex(window.voice_preset.findData(voice_id))
+            self.assertEqual(window.voice_input.text(), voice_id)
+            window.save_settings()
+            self.assertEqual(ConfigStore(self.home).settings.voice_id, voice_id)
+            self.assertEqual(window.voice_label.text(), f"当前音色：{name}")
+
+    def test_read_clipboard_uses_selected_voice(self):
+        window = self.window
+        _, voice_id = VOICE_PRESETS[-1]
+        window.voice_preset.setCurrentIndex(window.voice_preset.findData(voice_id))
+        self.assertEqual(self.cfg.settings.voice_id, VOICE)
+        window.save_settings()
+        window.read_clipboard()
+        self.assertTrue(wait_for(lambda: bool(self.api.voice_calls)))
+        self.assertEqual(self.api.voice_calls[0], voice_id)
+
+    def test_custom_voice_survives_switching_to_preset(self):
+        window = self.window
         custom_voice = '1' * 32
         window.voice_input.setText(custom_voice)
+        self.assertEqual(window.voice_preset.currentText(), "自定义音色")
         window.save_settings()
-        self.assertEqual(ConfigStore(self.home).settings.voice_id, custom_voice)
+        saved = ConfigStore(self.home).settings
+        self.assertEqual((saved.voice_id, saved.custom_voice_id), (custom_voice, custom_voice))
+
         window.voice_input.setText('invalid')
         with self.assertRaises(ReaderError):
             window.save_settings()
-        self.assertEqual(self.cfg.settings.voice_id, custom_voice)
+        self.assertEqual(ConfigStore(self.home).settings.voice_id, custom_voice)
 
-        window.preset_voice_button.click()
+        window.voice_input.setText(custom_voice)
+        window.voice_preset.setCurrentIndex(window.voice_preset.findData(VOICE))
         self.assertEqual(window.voice_input.text(), VOICE)
         window.save_settings()
-        self.assertEqual(ConfigStore(self.home).settings.voice_id, VOICE)
+        saved = ConfigStore(self.home).settings
+        self.assertEqual((saved.voice_id, saved.custom_voice_id), (VOICE, custom_voice))
+
+        reopened = ReaderWindow(ConfigStore(self.home), api=FakeApi(), model_probe=FakeApi(),
+                                register_hotkeys=False, tray=False)
+        self.addCleanup(reopened.quit_app)
+        reopened.voice_preset.setCurrentIndex(reopened.voice_preset.findData(""))
+        self.assertEqual(reopened.voice_input.text(), custom_voice)
+        reopened.save_settings()
+        self.assertEqual(ConfigStore(self.home).settings.voice_id, custom_voice)
 
     def test_model_check_distinguishes_rejection_auth_transient_and_invalid_audio(self):
         self.cfg.set_key('offline-key-test'); self.cfg.save()

@@ -2,14 +2,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer, QUrl
+from PySide6.QtCore import QSignalBlocker, Qt, QTimer, QUrl
 from PySide6.QtGui import QAction, QColor, QDesktopServices, QFont, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFormLayout,
     QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QPlainTextEdit,
     QPushButton, QSpinBox, QSplitter, QStackedWidget, QSystemTrayIcon, QTabWidget, QScrollArea,
     QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
-from .config import ConfigStore, MODEL, VOICE, ReaderError, validate_voice_id
+from .config import ConfigStore, MODEL, VOICE_PRESETS, VOICE_PRESET_NAMES, ReaderError, validate_voice_id
 from .audio import inspect_mp3
 from .network import FishClient
 from .player import PlaybackEngine
@@ -193,20 +193,31 @@ class ReaderWindow(QMainWindow):
         key_link.setOpenExternalLinks(True); key_link.setWordWrap(True)
         key_link.setTextInteractionFlags(Qt.TextInteractionFlag.LinksAccessibleByMouse | Qt.TextInteractionFlag.LinksAccessibleByKeyboard)
         form.addRow("", key_link)
-        self.voice_input = QLineEdit(self.config.settings.voice_id); form.addRow("音色 reference_id", self.voice_input)
+        saved_voice = self.config.settings.voice_id
+        self._custom_voice_draft = self.config.settings.custom_voice_id
+        self.voice_preset = QComboBox()
+        for name, voice_id in VOICE_PRESETS:
+            self.voice_preset.addItem(name, voice_id)
+        self.voice_preset.addItem("自定义音色", "")
+        form.addRow("选择音色", self.voice_preset)
+        self.voice_input = QLineEdit(saved_voice)
+        self.voice_input.setPlaceholderText("粘贴 Fish Audio 音色 ID")
+        form.addRow("音色 reference_id", self.voice_input)
+        self._sync_voice_preset(saved_voice)
+        self.voice_preset.currentIndexChanged.connect(self._choose_voice_preset)
+        self.voice_input.textChanged.connect(self._sync_voice_preset)
         voice_choices = QHBoxLayout()
-        self.preset_voice_button = self.button("填入内置音色「萝莉萌妹」", lambda: self.voice_input.setText(VOICE))
-        self.preset_voice_button.setToolTip(VOICE)
-        voice_choices.addWidget(self.preset_voice_button)
         self.voice_market_button = QPushButton("音色市场")
         market = QMenu(self.voice_market_button)
         market.addAction("浏览 Fish Audio 音色库", lambda: QDesktopServices.openUrl(QUrl("https://fish.audio/app/voice-library/")))
-        market.addAction("查看内置音色「萝莉萌妹」", lambda: QDesktopServices.openUrl(QUrl(f"https://fish.audio/m/{VOICE}/")))
+        for name, voice_id in VOICE_PRESETS:
+            market.addAction(f"查看「{name}」",
+                             lambda checked=False, value=voice_id: QDesktopServices.openUrl(QUrl(f"https://fish.audio/m/{value}/")))
         self.voice_market_button.setMenu(market)
         voice_choices.addWidget(self.voice_market_button)
         voice_choices.addStretch()
         form.addRow("", voice_choices)
-        voice_hint = QLabel("在音色库选好音色后，复制它的 ID 到上方，再点击「保存本地设置」。")
+        voice_hint = QLabel("选一个内置音色，或直接粘贴其他音色 ID，再点「保存本地设置」。会记住最近保存的自定义音色。")
         voice_hint.setWordWrap(True)
         form.addRow("", voice_hint)
         self.cache_limit = QSpinBox(); self.cache_limit.setRange(64, 10240); self.cache_limit.setSuffix(" MB"); self.cache_limit.setValue(self.config.settings.cache_limit_mb); form.addRow("缓存空间上限", self.cache_limit)
@@ -231,8 +242,26 @@ class ReaderWindow(QMainWindow):
         scroll = QScrollArea(); scroll.setWidgetResizable(True); scroll.setWidget(tab)
         return scroll
 
+    def _sync_voice_preset(self, value):
+        voice_id = value.strip()
+        index = self.voice_preset.findData(voice_id)
+        if voice_id not in VOICE_PRESET_NAMES:
+            self._custom_voice_draft = value
+        with QSignalBlocker(self.voice_preset):
+            self.voice_preset.setCurrentIndex(index if index >= 0 else self.voice_preset.findData(""))
+
+    def _choose_voice_preset(self, index):
+        if index < 0:
+            return
+        voice_id = self.voice_preset.itemData(index)
+        self.voice_input.setText(voice_id or self._custom_voice_draft)
+        if not voice_id:
+            self.voice_input.setFocus()
+            self.voice_input.selectAll()
+
     def _update_voice(self):
-        self.voice_label.setText("当前音色：萝莉萌妹" if self.config.settings.voice_id == VOICE else "当前音色：自定义 reference_id")
+        label = VOICE_PRESET_NAMES.get(self.config.settings.voice_id, "自定义音色")
+        self.voice_label.setText(f"当前音色：{label}")
 
     def read_clipboard(self, play=True):
         text = self.clipboard_reader()
@@ -292,6 +321,8 @@ class ReaderWindow(QMainWindow):
         old_model_settings = (settings.key_cipher, settings.voice_id, settings.use_system_proxy)
         if self.key_input.text().strip(): self.config.set_key(self.key_input.text())
         settings.model = MODEL; settings.voice_id = voice_id
+        if voice_id not in VOICE_PRESET_NAMES:
+            settings.custom_voice_id = voice_id
         settings.cache_limit_mb = self.cache_limit.value(); settings.restore_progress = self.restore_check.isChecked()
         settings.close_to_tray = self.tray_check.isChecked(); settings.use_system_proxy = self.proxy_check.isChecked()
         settings.floating_player=self.floating_check.isChecked()
