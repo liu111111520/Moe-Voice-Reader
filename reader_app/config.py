@@ -9,7 +9,8 @@ import os
 from pathlib import Path
 import re
 
-MODEL = "s2.1-pro-free"
+MODEL = "s3-pro-free"
+LEGACY_MODEL = "s2.1-pro-free"
 VOICE = "f82e3885ac22468eb6c773b96f2c5752"
 DEFAULT_HOME = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "FishVoiceReader"
 
@@ -86,8 +87,13 @@ class ConfigStore:
                 if type(startup) is not bool or type(shutdown) is not bool:
                     raise ValueError()
                 values["clear_cache_on_start_and_exit"] = startup or shutdown
+            migrate_model = values.get("model") == LEGACY_MODEL
+            if migrate_model:
+                values["model"] = MODEL
             self.settings = Settings(**{name: value for name, value in values.items() if name in Settings.__dataclass_fields__})
             self.validate()
+            if migrate_model:
+                self.save()
         except FileNotFoundError:
             self._migrate_env()
         except (OSError, ValueError, TypeError, ReaderError):
@@ -104,7 +110,7 @@ class ConfigStore:
                 name, value = line.split("=", 1)
                 values[name.strip()] = value.strip().strip("\"'")
         key = values.get("FISH_API_KEY", "")
-        if values.get("FISH_MODEL") == MODEL and key:
+        if values.get("FISH_MODEL") in (MODEL, LEGACY_MODEL) and key:
             self.set_key(key)
             self.save()
 
@@ -113,7 +119,7 @@ class ConfigStore:
         if self.load_error:
             raise ReaderError(self.load_error)
         if cfg.model != MODEL:
-            raise ReaderError("模型配置不符：只允许 s2.1-pro-free，已禁止远程调用。")
+            raise ReaderError(f"模型配置不符：只允许 {MODEL}，已禁止远程调用。")
         validate_voice_id(cfg.voice_id)
         if not isinstance(cfg.cache_limit_mb, int) or not 64 <= cfg.cache_limit_mb <= 10240:
             raise ReaderError("缓存上限必须为 64～10240 MB。")
@@ -159,5 +165,5 @@ class ConfigStore:
             except (OSError, ValueError):
                 raise ReaderError("无法读取本地模型配置，请在设置中重新保存。") from None
             if stored.get("model") != MODEL:
-                raise ReaderError("配置文件中的模型不是 s2.1-pro-free，已禁止远程调用。")
+                raise ReaderError(f"配置文件中的模型不是 {MODEL}，已禁止远程调用。")
         self.validate()

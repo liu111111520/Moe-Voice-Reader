@@ -22,12 +22,12 @@ class NonzeroModelPrice(ReaderError):
 
 def zero_price_row(document: str) -> str:
     for line in document.splitlines():
-        match = re.match(r"^\s*\|\s*`?s2\.1-pro-free`?\s*\|\s*\\?\$([0-9]+(?:\.[0-9]+)?)\s*/\s*M\s+UTF-8\s+bytes\s*\|", line)
+        match = re.match(rf"^\s*\|\s*`?{re.escape(MODEL)}`?\s*\|\s*\\?\$([0-9]+(?:\.[0-9]+)?)\s*/\s*M\s+UTF-8\s+bytes\s*\|", line)
         if match:
             if match[1].strip("0."):
-                raise NonzeroModelPrice("官方价格表已将 s2.1-pro-free 标为收费，本次未发送合成请求。")
+                raise NonzeroModelPrice(f"官方价格表已将 {MODEL} 标为收费，本次未发送合成请求。")
             return line.strip()
-    raise ReaderError("官方价格表未确认 s2.1-pro-free 仍为 $0，本次未发送合成请求。")
+    raise ReaderError(f"官方价格表未确认 {MODEL} 仍为 $0，本次未发送合成请求。")
 
 
 class FishClient(QObject):

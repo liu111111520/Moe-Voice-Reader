@@ -1,8 +1,8 @@
 # 萌音朗读 · Moe Voice Reader
 
-**用甜甜的萌妹音朗读剪贴板里的文字。**
+**用 Fish Audio 免费模型和甜甜的萌妹音朗读剪贴板里的文字。**
 
-当前发布版使用 Fish Audio 的语音合成接口。内置音色「萝莉萌妹」声音清甜，带一点俏皮和笑意。复制聊天回复、文章、论文或代码，按 `Ctrl+Alt+R`，就能听她读给你听。
+桌面版使用 Fish Audio 的免费语音合成模型 `s3-pro-free`。内置音色「萝莉萌妹」声音清甜，带一点俏皮和笑意。复制聊天回复、文章、论文或代码，按 `Ctrl+Alt+R`，就能听她读给你听。
 
 ## 先听一段
 
@@ -18,7 +18,7 @@ https://github.com/user-attachments/assets/72ea63e2-28ac-4ccb-83dc-8f67d9fe3bd2
 
 适用于 **Windows 11 64 位（x64）**。下载后双击安装包，按向导安装，再从开始菜单打开「萌音朗读」。安装包已带上运行库，无需另外安装 Python 或申请管理员权限。
 
-第一次打开时，在设置中填写自己的 Fish Audio API Key 并保存。 **当前安装包的在线朗读暂不可用。** Fish Audio 已从官方价目表移除 `s2.1-pro-free`，当前版会在发送合成请求前停止。官方列为 $0 的 `s3-pro-free` 已实测能用内置音色生成 MP3，当前安装包尚未接入该模型。 [获取 API Key](https://fish.audio/app/api-keys) · [官方 API 定价](https://fish.audio/app/developers/)
+第一次打开时，在设置中填写自己的 Fish Audio API Key 并保存。 **保存后，应用只使用 Fish Audio S3 Pro Free（`s3-pro-free`）合成语音。官方 API 价格为 $0，无需充值。** 从旧版本升级时，已保存的 Key 和音色会随配置迁移。 [获取 API Key](https://fish.audio/app/api-keys) · [官方 API 定价](https://fish.audio/app/developers/)
 
 安装包未做代码签名，Windows 可能显示未知发布者提示。[版本与 SHA-256 校验值](https://github.com/liu111111520/Moe-Voice-Reader/releases/latest)
 
@@ -30,7 +30,7 @@ https://github.com/user-attachments/assets/72ea63e2-28ac-4ccb-83dc-8f67d9fe3bd2
 
 **设置页**可以查看免费模型状态、填写 API Key、恢复内置音色或打开音色市场。
 
-<img src="docs/media/settings.png" width="780" alt="设置页展示 s2.1-pro-free 状态、萝莉萌妹音色和音色市场入口">
+<img src="docs/media/settings.png" width="780" alt="设置页展示模型状态、萝莉萌妹音色和音色市场入口">
 
 ## 从源码运行
 
@@ -61,7 +61,7 @@ py -3.11 -m venv .venv-desktop
 ## 免费模型与自动检测
 
 - **每次新启动自动检测。** 已保存 Key 时，先核对官方价格，再用固定短句「你好。」验证能否实际生成音频，结果显示在播放器上。恢复已运行的窗口会沿用本次检测结果。
-- **每次合成都要核价。** 程序固定请求 `s2.1-pro-free`。官方价格表确认它为 `$0` 才发出合成请求，程序也不会切换到付费模型。
+- **每次合成都要核价。** 桌面版固定请求 `s3-pro-free`。官方价格表确认它为 `$0` 才发出合成请求，程序也不会切换到付费模型。
 - **状态不确定时可以重新检测。** 临时断网、限流或价格表读取失败时，界面会显示对应原因。免费模型的可用范围和最终计费由 Fish Audio 决定。[Fish Audio 官方价格表](https://docs.fish.audio/developer-guide/models-pricing/pricing-and-rate-limits)
 
 ## 隐私和缓存

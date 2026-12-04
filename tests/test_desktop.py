@@ -21,7 +21,7 @@ from reader_app.buffering import BufferPolicy
 
 APP = QApplication.instance() or QApplication([])
 MP3 = (bytes.fromhex('fffb9000') + bytes(413)) * 3
-PRICE = '| `s2.1-pro-free` | \\$0.00 / M UTF-8 bytes |'
+PRICE = f'| `{MODEL}` | \\$0.00 / M UTF-8 bytes |'
 
 
 def spin(milliseconds=40):
@@ -41,6 +41,18 @@ class CoreTests(unittest.TestCase):
         self.cfg.set_key(key); self.cfg.save()
         self.assertNotIn(key, self.cfg.path.read_text())
         self.assertEqual(ConfigStore(self.home).get_key(), key)
+
+    def test_legacy_model_migration_preserves_credentials_and_voice(self):
+        self.cfg.set_key("legacy-test-key")
+        self.cfg.settings.voice_id = "a" * 32
+        self.cfg.save()
+        stored = json.loads(self.cfg.path.read_text(encoding="utf-8"))
+        stored["model"] = "s2.1-pro-free"
+        self.cfg.path.write_text(json.dumps(stored), encoding="utf-8")
+        migrated = ConfigStore(self.home)
+        migrated.validate_disk_model()
+        self.assertEqual(migrated.get_key(), "legacy-test-key")
+        self.assertEqual(migrated.settings.voice_id, "a" * 32)
 
     def test_model_guard_rejects_disk_tamper(self):
         self.cfg.save()
