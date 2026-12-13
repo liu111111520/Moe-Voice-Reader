@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+import sys
 from PySide6.QtCore import QRect, QSize, QTimer, Qt
-from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
+from PySide6.QtGui import QColor, QIcon, QKeySequence, QPainter, QPixmap, QShortcut
 from PySide6.QtWidgets import QApplication,QHBoxLayout,QLabel,QPushButton,QSlider,QSizePolicy,QVBoxLayout,QWidget,QSizeGrip,QDoubleSpinBox,QGraphicsScene
 from . import APP_NAME, VERSION
 from .playback_ui import ClickableProgressBar, PlayerButton, SentenceView
@@ -54,7 +55,8 @@ QWidget#floatingCanvas QWidget#sentenceView{font-size:17px;font-weight:550}
         row.addWidget(self.clipboard_button)
         row.addWidget(self.settings_button)
         box.addLayout(row)
-        self.sentence = SentenceView("复制回答后，点击喇叭图标或按 Ctrl+Alt+R", 132)
+        hotkey_hint = "⌘+⌥+R" if sys.platform == "darwin" else "Ctrl+Alt+R"
+        self.sentence = SentenceView(f"复制回答后，点击喇叭图标或按 {hotkey_hint}", 132)
         box.addWidget(self.sentence, 1)
         info_box = QVBoxLayout()
         info_box.setContentsMargins(0, 0, 0, 0)
@@ -125,6 +127,16 @@ QWidget#floatingCanvas QWidget#sentenceView{font-size:17px;font-weight:550}
         self.size_grip=QSizeGrip(self)
         self.size_grip.setStyleSheet('QSizeGrip{background:transparent;border-right:2px solid #a48bbd;border-bottom:2px solid #a48bbd}')
         self.size_grip.raise_()
+        self._shortcuts = []
+        for sequence, action in (
+            ("Ctrl+Alt+R", lambda: main.safe(main.read_clipboard)),
+            ("Space", lambda: main.safe(main.play_pause)),
+            ("Escape", lambda: main.safe(main.engine.stop)),
+        ):
+            shortcut = QShortcut(QKeySequence(sequence), self)
+            shortcut.setContext(Qt.ShortcutContext.WindowShortcut)
+            shortcut.activated.connect(action)
+            self._shortcuts.append(shortcut)
 
     def set_model_status(self, state, label, detail):
         colors = {"available": "#70d7a2", "unavailable": "#f18f9d", "pending": "#a9a6bb"}

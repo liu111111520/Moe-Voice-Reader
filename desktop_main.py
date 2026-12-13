@@ -13,7 +13,7 @@ from reader_app.win32 import SingleInstance
 
 
 def main():
-    parser = argparse.ArgumentParser(description=f"{APP_NAME} · Windows 剪贴板朗读")
+    parser = argparse.ArgumentParser(description=f"{APP_NAME} · 跨平台剪贴板朗读")
     parser.add_argument("--home", type=Path, default=DEFAULT_HOME)
     parser.add_argument("--no-hotkeys", action="store_true")
     parser.add_argument("--no-tray", action="store_true")
@@ -53,6 +53,7 @@ def main():
     try:
         config = ConfigStore(args.home)
         window = ReaderWindow(config, register_hotkeys=not args.no_hotkeys, tray=not args.no_tray)
+        lock.listen(window.open_from_launcher)
         window.open_from_launcher(check_on_launch=True)
         result = app.exec()
     except Exception as error:

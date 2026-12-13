@@ -1,10 +1,14 @@
 from __future__ import annotations
 
 import ctypes
-from ctypes import wintypes
 import os
+from pathlib import Path
 
-from PySide6.QtCore import QAbstractNativeEventFilter, QTimer
+from PySide6.QtCore import QAbstractNativeEventFilter, QDir, QLockFile, QTimer
+from PySide6.QtNetwork import QLocalServer, QLocalSocket
+
+if os.name == "nt":
+    from ctypes import wintypes
 
 WM_HOTKEY = 0x0312
 MODIFIERS = 0x0001 | 0x0002 | 0x4000
@@ -111,26 +115,74 @@ class NativeControls(QAbstractNativeEventFilter):
 
 
 class SingleInstance:
-    def __init__(self, name="Local\\FishDesktopReader.v1"):
-        self.handle = None; self.already_running = False
-        if os.name != "nt": return
-        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-        kernel.CreateMutexW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
-        kernel.CreateMutexW.restype = wintypes.HANDLE
-        self.handle = kernel.CreateMutexW(None, False, name)
-        self.already_running = ctypes.get_last_error() == 183
-        self.kernel = kernel
+    DEFAULT_SERVER = "MoeVoiceReader.SingleInstance.v1"
+
+    def __init__(self, name="Local\\FishDesktopReader.v1", server_name=DEFAULT_SERVER):
+        self.handle = None
+        self.already_running = False
+        self.server_name = server_name
+        self._lock = None
+        self._server = None
+        if os.name == "nt":
+            kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+            kernel.CreateMutexW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
+            kernel.CreateMutexW.restype = wintypes.HANDLE
+            self.handle = kernel.CreateMutexW(None, False, name)
+            self.already_running = ctypes.get_last_error() == 183
+            self.kernel = kernel
+            return
+        lock_path = Path(QDir.tempPath()) / f"{server_name}.lock"
+        self._lock = QLockFile(str(lock_path))
+        self._lock.setStaleLockTime(0)
+        self.already_running = not self._lock.tryLock(100)
+
+    def listen(self, callback):
+        if os.name == "nt" or self.already_running or self._server is not None:
+            return
+        QLocalServer.removeServer(self.server_name)
+        server = QLocalServer()
+        if server.listen(self.server_name):
+            def on_connection():
+                while server.hasPendingConnections():
+                    conn = server.nextPendingConnection()
+                    if conn:
+                        conn.readAll()
+                        conn.close()
+                        conn.deleteLater()
+                QTimer.singleShot(0, callback)
+            server.newConnection.connect(on_connection)
+            self._server = server
+        else:
+            server.deleteLater()
 
     def close(self):
         if self.handle:
             self.kernel.CloseHandle.argtypes = [wintypes.HANDLE]
-            self.kernel.CloseHandle(self.handle); self.handle = None
+            self.kernel.CloseHandle(self.handle)
+            self.handle = None
+        if self._server is not None:
+            self._server.close()
+            self._server.deleteLater()
+            self._server = None
+            QLocalServer.removeServer(self.server_name)
+        if self._lock is not None:
+            if self._lock.isLocked():
+                self._lock.unlock()
+            self._lock = None
 
     @staticmethod
-    def show_existing():
-        if os.name != "nt": return
-        user = ctypes.WinDLL("user32")
-        user.RegisterWindowMessageW.argtypes = [wintypes.LPCWSTR]
-        user.RegisterWindowMessageW.restype = wintypes.UINT
-        user.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
-        user.PostMessageW(0xffff, user.RegisterWindowMessageW("FishDesktopReader.Show.v1"), 0, 0)
+    def show_existing(server_name=DEFAULT_SERVER):
+        if os.name == "nt":
+            user = ctypes.WinDLL("user32")
+            user.RegisterWindowMessageW.argtypes = [wintypes.LPCWSTR]
+            user.RegisterWindowMessageW.restype = wintypes.UINT
+            user.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+            user.PostMessageW(0xffff, user.RegisterWindowMessageW("FishDesktopReader.Show.v1"), 0, 0)
+            return
+        sock = QLocalSocket()
+        sock.connectToServer(server_name)
+        if sock.waitForConnected(500):
+            sock.write(b"SHOW\n")
+            sock.waitForBytesWritten(500)
+            sock.disconnectFromServer()
+        sock.deleteLater()

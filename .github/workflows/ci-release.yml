@@ -1,0 +1,198 @@
+name: Cross-Platform CI & Release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  verify-and-build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            os: windows-latest
+            artifact_name: windows-build
+            artifact_paths: |
+              build/source-self-check.json
+              build/pkg-self-check.json
+          - name: macOS arm64
+            os: macos-latest
+            artifact_name: macos-build
+            artifact_paths: |
+              dist/installer/Moe-Voice-Reader-macOS.dmg
+              dist/installer/SHA256SUMS-macos.txt
+              build/source-self-check.json
+              build/macos-self-check.json
+          - name: Linux x86_64
+            os: ubuntu-latest
+            artifact_name: linux-build
+            artifact_paths: |
+              dist/installer/Moe-Voice-Reader-Linux-*.tar.gz
+              dist/installer/SHA256SUMS-linux.txt
+              build/source-self-check.json
+              build/linux-self-check.json
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-desktop.txt
+
+      - name: Install Linux Qt/X11/audio dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            xvfb openbox pulseaudio pulseaudio-utils \
+            libegl1 libgl1 libxkbcommon0 libxcb-cursor0 \
+            libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-randr0 libxcb-render-util0 libxcb-shape0 \
+            libxcb-xinerama0 libxcb-xkb1 libdbus-1-3 \
+            libfontconfig1 fonts-noto-cjk libsecret-tools
+          (sudo apt-get install -y --no-install-recommends libasound2t64 || sudo apt-get install -y --no-install-recommends libasound2)
+
+      - name: Install Python desktop dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-desktop.txt
+
+      - name: Run unit & GUI tests (Windows / macOS)
+        if: runner.os != 'Linux'
+        run: |
+          python -m unittest discover -s tests -p "test_desktop*.py" -v
+
+      - name: Run unit & GUI tests (Linux headless Xvfb + PulseAudio)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          pulseaudio --start --exit-idle-time=-1 || true
+          pactl load-module module-null-sink sink_name=dummy || true
+          export QT_MEDIA_BACKEND=ffmpeg
+          xvfb-run -a bash -lc 'openbox >/dev/null 2>&1 & sleep 0.5; python -m unittest discover -s tests -p "test_desktop*.py" -v'
+
+      - name: Run source self-check
+        shell: bash
+        run: |
+          mkdir -p build
+          if [ "${{ runner.os }}" = "Linux" ]; then
+            pulseaudio --start --exit-idle-time=-1 || true
+            pactl load-module module-null-sink sink_name=dummy || true
+            export QT_MEDIA_BACKEND=ffmpeg
+            xvfb-run -a python desktop_main.py --self-check build/source-self-check.json
+          else
+            python desktop_main.py --self-check build/source-self-check.json
+          fi
+          python -c 'import json, sys; r = json.load(open("build/source-self-check.json", encoding="utf-8")); print(json.dumps(r, ensure_ascii=False, indent=2)); sys.exit(0 if r.get("passed") else 1)'
+
+      - name: Verify TLS & official $0 price check
+        shell: bash
+        run: |
+          if [ "${{ runner.os }}" = "Linux" ]; then
+            export QT_QPA_PLATFORM=offscreen
+          fi
+          python - <<'PY'
+          import sys
+          from PySide6.QtCore import QEventLoop, QTimer
+          from PySide6.QtNetwork import QSslSocket
+          from PySide6.QtWidgets import QApplication
+          from reader_app.config import ConfigStore, default_home
+          from reader_app.network import FishClient
+          from pathlib import Path
+          import tempfile
+
+          app = QApplication(sys.argv[:1])
+          print("TLS supported:", QSslSocket.supportsSsl(), "backend:", QSslSocket.activeBackend())
+          assert QSslSocket.supportsSsl(), "Qt TLS backend unavailable"
+          with tempfile.TemporaryDirectory() as tmp:
+              client = FishClient(ConfigStore(Path(tmp)))
+              out = {}
+              loop = QEventLoop()
+              def ok(p): out["policy"] = p; loop.quit()
+              def err(e): out["error"] = e; loop.quit()
+              QTimer.singleShot(0, lambda: client.check_price(ok, err))
+              QTimer.singleShot(30000, lambda: err("timeout"))
+              loop.exec()
+              print("Price check result:", out)
+              assert "policy" in out and "$0.00" in out["policy"]["row"], out
+          PY
+
+      - name: Build & verify packaged Windows bundle
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File scripts\build-desktop.ps1 -PythonPath (Get-Command python).Source
+          $proc = Start-Process -FilePath .\dist\FishVoiceReader\FishVoiceReader.exe -ArgumentList "--self-check", "build\pkg-self-check.json" -PassThru -Wait
+          if ($proc.ExitCode -ne 0) { throw "Windows packaged self-check exited with $($proc.ExitCode)" }
+          python -c 'import json, sys; r = json.load(open("build/pkg-self-check.json", encoding="utf-8")); print("Windows pkg self-check passed:", r.get("passed")); sys.exit(0 if r.get("passed") else 1)'
+
+      - name: Build & verify packaged macOS .app and .dmg
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          chmod +x scripts/build-macos.sh
+          PYTHON_BIN="$(command -v python)" bash scripts/build-macos.sh
+
+      - name: Build & verify packaged Linux bundle and .tar.gz
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          pulseaudio --start --exit-idle-time=-1 || true
+          pactl load-module module-null-sink sink_name=dummy || true
+          export QT_MEDIA_BACKEND=ffmpeg
+          chmod +x scripts/build-linux.sh
+          PYTHON_BIN="$(command -v python)" bash scripts/build-linux.sh
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: ${{ matrix.artifact_paths }}
+          if-no-files-found: error
+
+  attach-release-assets:
+    name: Upload macOS & Linux release assets
+    needs: verify-and-build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download macOS artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: macos-build
+          path: artifacts/macos
+
+      - name: Download Linux artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-build
+          path: artifacts/linux
+
+      - name: Upload macOS & Linux bundles to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "$TAG" --notes "Moe Voice Reader $TAG (Windows / macOS / Linux)"
+          fi
+          gh release upload "$TAG" \
+            artifacts/macos/Moe-Voice-Reader-macOS.dmg \
+            artifacts/macos/SHA256SUMS-macos.txt \
+            artifacts/linux/Moe-Voice-Reader-Linux-*.tar.gz \
+            artifacts/linux/SHA256SUMS-linux.txt \
+            --clobber

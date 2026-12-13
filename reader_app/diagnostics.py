@@ -1,10 +1,13 @@
 """Offline packaged-app diagnostic. Uses a fixture and never reads clipboard."""
 from __future__ import annotations
 import ctypes
-from ctypes import wintypes
 import json
+import os
 from pathlib import Path
+import sys
 import time
+if os.name == 'nt':
+    from ctypes import wintypes
 from PySide6.QtCore import QObject, QEventLoop, QTimer, Signal
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 from .config import ConfigStore, VOICE
@@ -63,7 +66,7 @@ def run(output:Path):
     api=OfflineApi(); text='第一句离线测试。第二句离线测试。第三句离线测试。第四句离线测试。第五句离线测试。'
     window=ReaderWindow(cfg,api=api,clipboard_reader=lambda:text)
     window.engine.audio.setMuted(True)
-    report={'passed':False,'network_calls':0}; errors=[]; window.engine.error.connect(errors.append)
+    report={'passed':False,'platform':sys.platform,'network_calls':0}; errors=[]; window.engine.error.connect(errors.append)
     try:
         sample = offline_sample_mp3()
         for segment in build_segments([Message('assistant',text)]):
@@ -82,8 +85,14 @@ def run(output:Path):
         report['hotkey_compatibility']=window.native.fallback
         report['hotkeys_unavailable']=window.native.unavailable
         if window.native.unavailable: raise RuntimeError('快捷键无法启用')
-        user=ctypes.WinDLL('user32'); user.PostMessageW.argtypes=[wintypes.HWND,wintypes.UINT,wintypes.WPARAM,wintypes.LPARAM]
-        def hotkey(number): user.PostMessageW(int(floating.winId()),WM_HOTKEY,number,0)
+        if os.name == 'nt':
+            user=ctypes.WinDLL('user32'); user.PostMessageW.argtypes=[wintypes.HWND,wintypes.UINT,wintypes.WPARAM,wintypes.LPARAM]
+            def hotkey(number): user.PostMessageW(int(floating.winId()),WM_HOTKEY,number,0)
+        else:
+            def hotkey(number):
+                if number == 1: floating.clipboard_button.click()
+                elif number == 2: floating.toggle.click()
+                elif number == 3: floating.stop.click()
         hotkey(1); wait_for(lambda:window.engine.player.position()>250)
         wait_for(lambda:len(window.engine.ready)>=3)
         report['producer_ahead_of_current']=window.engine.index==0 and 2 in window.engine.ready
@@ -131,17 +140,27 @@ def run(output:Path):
             window.grab().save(str(output.parent/(output.stem+'-'+name+'.png')))
         window.close()
         floating.showMinimized()
-        wait_for(lambda: floating.isMinimized() and floating.isVisible())
-        user.IsIconic.argtypes = [wintypes.HWND]
-        user.IsWindowVisible.argtypes = [wintypes.HWND]
-        hwnd = int(floating.winId())
-        position = window.engine.player.position()
-        wait_for(lambda: window.engine.player.position() > position)
-        report['keeps_taskbar_window'] = bool(user.IsIconic(hwnd) and user.IsWindowVisible(hwnd))
-        report['minimized_during_playback'] = window.engine.active and not window.engine.paused
-        user.PostMessageW(hwnd, 0x0112, 0xF120, 0)  # WM_SYSCOMMAND / SC_RESTORE
-        wait_for(lambda: floating.isVisible() and not floating.isMinimized())
-        report['restore_player'] = floating.isVisible() and not floating.isMinimized()
+        if os.name == 'nt':
+            wait_for(lambda: floating.isMinimized() and floating.isVisible())
+            user.IsIconic.argtypes = [wintypes.HWND]
+            user.IsWindowVisible.argtypes = [wintypes.HWND]
+            hwnd = int(floating.winId())
+            position = window.engine.player.position()
+            wait_for(lambda: window.engine.player.position() > position)
+            report['keeps_taskbar_window'] = bool(user.IsIconic(hwnd) and user.IsWindowVisible(hwnd))
+            report['minimized_during_playback'] = window.engine.active and not window.engine.paused
+            user.PostMessageW(hwnd, 0x0112, 0xF120, 0)  # WM_SYSCOMMAND / SC_RESTORE
+            wait_for(lambda: floating.isVisible() and not floating.isMinimized())
+            report['restore_player'] = floating.isVisible() and not floating.isMinimized()
+        else:
+            QApplication.processEvents()
+            position = window.engine.player.position()
+            wait_for(lambda: window.engine.player.position() > position)
+            report['keeps_taskbar_window'] = floating.isVisible()
+            report['minimized_during_playback'] = window.engine.active and not window.engine.paused
+            floating.present()
+            wait_for(lambda: floating.isVisible() and not floating.isMinimized())
+            report['restore_player'] = floating.isVisible() and not floating.isMinimized()
         if not report['keeps_taskbar_window'] or not report['minimized_during_playback']:
             raise RuntimeError('悬浮窗最小化或恢复自检失败')
         window.engine.set_sentence_gap(.5)
@@ -155,7 +174,7 @@ def run(output:Path):
         hotkey(3); wait_for(lambda:not window.engine.active)
         report['stop']=window.engine.player.source().isEmpty()
         # Exercise the occupied-chord callback without sending keys to any app.
-        if window.native.hook:
+        if os.name == 'nt' and window.native.hook:
             native=window.native; key=next(iter(native.fallback_keys))
             data=native.keyboard_data(key,0,0,0,0)
             original=native.user.GetAsyncKeyState

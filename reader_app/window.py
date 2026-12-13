@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+import os
 from pathlib import Path
 import sys
 
@@ -31,7 +32,16 @@ from PySide6.QtWidgets import (
 
 from . import APP_NAME, VERSION
 from .audio import inspect_mp3
-from .config import ConfigStore, DEFAULT_HOME, MODEL, ReaderError, VOICE_PRESETS, VOICE_PRESET_NAMES, validate_voice_id
+from .config import (
+    ConfigStore,
+    DEFAULT_HOME,
+    MODEL,
+    ReaderError,
+    VOICE_PRESETS,
+    VOICE_PRESET_NAMES,
+    key_storage_label,
+    validate_voice_id,
+)
 from .dubbing import DubbingController
 from .floating import FloatingPlayer
 from .network import FishClient
@@ -42,7 +52,7 @@ from .theme import apply_dark_palette, dark_titlebar
 from .win32 import NativeControls, show_topmost
 
 STYLE = """
-QWidget{background:#1b1d25;color:#e0ddea;font-family:'Microsoft YaHei UI';font-size:13px}
+QWidget{background:#1b1d25;color:#e0ddea;font-family:'Microsoft YaHei UI','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Micro Hei',sans-serif;font-size:13px}
 QMainWindow,QWidget#root{background:#15171e}
 QLabel{background:transparent}
 QLabel#hint{color:#aaa7bb;font-size:11px}
@@ -95,7 +105,9 @@ def app_icon():
     painter.setPen(Qt.PenStyle.NoPen)
     painter.drawRoundedRect(2, 2, 60, 60, 17, 17)
     painter.setPen(QColor("#ffffff"))
-    painter.setFont(QFont("Segoe UI", 31))
+    icon_font = QFont("Segoe UI" if os.name == "nt" else "")
+    icon_font.setPointSize(31)
+    painter.setFont(icon_font)
     painter.drawText(pix.rect(), Qt.AlignmentFlag.AlignCenter, "♫")
     painter.end()
     return QIcon(pix)
@@ -160,7 +172,12 @@ class ReaderWindow(QMainWindow):
             register_hotkeys=register_hotkeys,
         )
         QApplication.instance().installNativeEventFilter(self.native)
-        if register_hotkeys:
+        if os.name != "nt":
+            if sys.platform == "darwin":
+                self.hotkey_status.setText("窗口内快捷键：⌘+⌥+R 朗读剪贴板 · 空格 暂停/继续 · Esc 停止（可通过菜单栏图标随时唤起）")
+            else:
+                self.hotkey_status.setText("窗口内快捷键：Ctrl+Alt+R 朗读剪贴板 · 空格 暂停/继续 · Esc 停止（可通过系统托盘随时唤起）")
+        elif register_hotkeys:
             self.hotkey_status.setText("Ctrl+Alt+R 朗读 · Ctrl+Alt+P 暂停/继续 · Ctrl+Alt+S 停止")
             if self.native.fallback:
                 self.hotkey_status.setText(self.hotkey_status.text() + "　|　占用兼容：" + "、".join(self.native.fallback))
@@ -260,7 +277,8 @@ class ReaderWindow(QMainWindow):
             "<div style='line-height:1.5'>"
             "<b style='color:#70d7a2'>完全免费 · 不需要在 Fish Audio 充值一分钱！</b><br>"
             "本软件纯本地运行、无中转服务器也不收取任何费用；语音由 Fish Audio 官方免费大模型 "
-            "<code>s3-pro-free</code> 直接生成，官网仅用个人免费 Key 做防滥用登记（全程零充值、零绑卡，Key 仅以 DPAPI 加密存在你本机）。<br>"
+            "<code>s3-pro-free</code> 直接生成，官网仅用个人免费 Key 做防滥用登记（全程零充值、零绑卡，"
+            f"Key 仅通过{key_storage_label()}保存在你本机）。<br>"
             "<span style='color:#c9c2dc'>官方价格表原文：</span>"
             "<code>s3-pro-free | $0.00 / M UTF-8 bytes</code>"
             "（<i>\"Try S3 Pro for free: send model: s3-pro-free. It is the same model at $0\"</i>）"
@@ -379,7 +397,7 @@ class ReaderWindow(QMainWindow):
         self.tray_check.setChecked(self.config.settings.close_to_tray)
         self.tray_check.toggled.connect(self._update_dirty_state)
         adv_form.addRow("后台运行", self.tray_check)
-        self.proxy_check = QCheckBox("使用已有 Windows 系统代理，不修改系统设置")
+        self.proxy_check = QCheckBox("使用系统代理设置，不修改系统网络配置")
         self.proxy_check.setChecked(self.config.settings.use_system_proxy)
         self.proxy_check.toggled.connect(self._update_dirty_state)
         adv_form.addRow("网络代理", self.proxy_check)
@@ -513,9 +531,10 @@ class ReaderWindow(QMainWindow):
         cli_row = QHBoxLayout()
         self.dub_cli_preview = QLineEdit()
         self.dub_cli_preview.setReadOnly(True)
-        exe_cmd = f'"{Path(sys.executable).resolve()}"' if getattr(sys, "frozen", False) else "FishVoiceReader.exe"
+        default_cli_bin = "FishVoiceReader.exe" if os.name == "nt" else "python3 desktop_main.py"
+        exe_cmd = f'"{Path(sys.executable).resolve()}"' if getattr(sys, "frozen", False) else default_cli_bin
         home_arg = "" if self.config.home == DEFAULT_HOME.resolve() else f' --home "{self.config.home}"'
-        prefix = "& " if getattr(sys, "frozen", False) else ""
+        prefix = "& " if os.name == "nt" and getattr(sys, "frozen", False) else ""
         self.dub_cli_preview.setText(
             f'{prefix}{exe_cmd}{home_arg} --dub-input script.txt --dub-output voiceover.mp3 --dub-gap 0.5'
         )
@@ -543,7 +562,7 @@ class ReaderWindow(QMainWindow):
         has_key = bool(self.config.settings.key_cipher)
         self.clear_key_button.setEnabled(has_key)
         if has_key:
-            self.key_status.setText("✓ 状态：已保存本地 Key（DPAPI 加密），留空保存将继续沿用")
+            self.key_status.setText(f"✓ 状态：已保存本地 Key（{key_storage_label()}），留空保存将继续沿用")
             self.key_status.setStyleSheet("color:#70d7a2;font-size:11px")
         else:
             self.key_status.setText("○ 状态：尚未保存 API Key（按下方两步获取并粘贴即可）")
@@ -580,7 +599,7 @@ class ReaderWindow(QMainWindow):
     def clear_saved_key(self):
         self.engine.stop()
         self._cancel_model_check()
-        self.config.settings.key_cipher = ""
+        self.config.clear_key()
         self.config.load_error = ""
         self.config.save()
         self.key_input.clear()
@@ -801,7 +820,7 @@ class ReaderWindow(QMainWindow):
             self._cancel_model_check()
             self.model_probe.set_proxy()
             self.check_model(guide_key=False)
-        self.statusBar().showMessage("设置已保存并生效。Key 通过当前 Windows 用户的 DPAPI 加密。", 10000)
+        self.statusBar().showMessage(f"设置已保存并生效。Key 已通过{key_storage_label()}保存。", 10000)
 
     def set_speed_value(self, value):
         self.engine.set_speed(value / 10)
@@ -990,7 +1009,8 @@ class ReaderWindow(QMainWindow):
 
     def _create_tray(self):
         self.tray = QSystemTrayIcon(self.windowIcon(), self)
-        self.tray.setToolTip(f"{APP_NAME} · Ctrl+Alt+R")
+        hotkey_hint = "⌘+⌥+R" if sys.platform == "darwin" else "Ctrl+Alt+R"
+        self.tray.setToolTip(f"{APP_NAME} · {hotkey_hint}")
         menu = QMenu()
         for text, callback in [
             ("打开悬浮播放器", self.show_floating),

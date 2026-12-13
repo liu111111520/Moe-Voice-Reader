@@ -1,7 +1,10 @@
 from __future__ import annotations
 import hashlib
 import json
+import os
 from pathlib import Path
+import stat
+import sys
 import tempfile
 import time
 import unittest
@@ -12,7 +15,8 @@ from PySide6.QtCore import QByteArray, QEventLoop, QObject, QTimer, Signal
 from PySide6.QtNetwork import QNetworkReply, QNetworkRequest
 from PySide6.QtWidgets import QApplication
 
-from reader_app.config import ConfigStore, MODEL, VOICE, ReaderError, protect
+from reader_app.config import ConfigStore, MODEL, VOICE, ReaderError, default_home, key_storage_label, protect
+from reader_app.win32 import SingleInstance
 from reader_app.text import Message, build_segments, clean_text, document_id, load_conversation, parse_conversation, split_text, validate_text, reading_sentences
 from reader_app.storage import Library, audio_key
 from reader_app.audio import inspect_mp3
@@ -38,10 +42,43 @@ class CoreTests(unittest.TestCase):
 
     def test_dpapi_roundtrip_and_file_contains_no_plaintext_key(self):
         key = 'test-key-never-uploaded'
-        self.assertEqual(protect(protect(key.encode()), decrypt=True).decode(), key)
+        if os.name == 'nt':
+            self.assertEqual(protect(protect(key.encode()), decrypt=True).decode(), key)
+        else:
+            with self.assertRaises(ReaderError):
+                protect(key.encode())
         self.cfg.set_key(key); self.cfg.save()
-        self.assertNotIn(key, self.cfg.path.read_text())
+        self.assertNotIn(key, self.cfg.path.read_text(encoding='utf-8'))
         self.assertEqual(ConfigStore(self.home).get_key(), key)
+        if os.name != 'nt' and self.cfg.settings.key_cipher.startswith('file:restricted:'):
+            self.assertEqual(stat.S_IMODE(self.cfg.key_file.stat().st_mode), 0o600)
+        self.cfg.clear_key(); self.cfg.save()
+        with self.assertRaises(ReaderError):
+            ConfigStore(self.home).get_key()
+        self.assertFalse(self.cfg.key_file.exists())
+
+    def test_default_home_per_platform_and_posix_single_instance(self):
+        fake_home = Path('/tmp/userhome')
+        self.assertEqual(default_home('win32', {'LOCALAPPDATA': r'C:\Data'}, fake_home), Path(r'C:\Data') / 'FishVoiceReader')
+        self.assertEqual(default_home('darwin', {}, fake_home), fake_home / 'Library' / 'Application Support' / 'FishVoiceReader')
+        self.assertEqual(default_home('linux', {}, fake_home), fake_home / '.local' / 'share' / 'FishVoiceReader')
+        self.assertEqual(default_home('linux', {'XDG_DATA_HOME': '/tmp/xdg'}, fake_home), Path('/tmp/xdg') / 'FishVoiceReader')
+        self.assertTrue(key_storage_label())
+        if os.name != 'nt':
+            server = f'MoeVoiceReader.Test.{os.getpid()}.{time.monotonic_ns()}'
+            woke = []
+            first = SingleInstance(server_name=server)
+            self.addCleanup(first.close)
+            self.assertFalse(first.already_running)
+            first.listen(lambda: woke.append(True))
+            second = SingleInstance(server_name=server)
+            self.addCleanup(second.close)
+            self.assertTrue(second.already_running)
+            SingleInstance.show_existing(server_name=server)
+            end = time.monotonic() + 1.5
+            while not woke and time.monotonic() < end:
+                spin(20)
+            self.assertTrue(woke)
 
     def test_legacy_model_migration_preserves_credentials_and_voice(self):
         self.cfg.set_key("legacy-test-key")

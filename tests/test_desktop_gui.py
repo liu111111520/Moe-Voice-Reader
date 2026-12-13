@@ -1,11 +1,15 @@
 from __future__ import annotations
 import ctypes
-from ctypes import wintypes
+import os
 from pathlib import Path
+import sys
 import tempfile
 import time
 import unittest
 from unittest.mock import patch
+
+if os.name == 'nt':
+    from ctypes import wintypes
 
 from PySide6.QtCore import QEvent, QEventLoop, QObject, QTimer, Qt, Signal
 from PySide6.QtGui import QHelpEvent
@@ -294,20 +298,22 @@ class GuiTests(unittest.TestCase):
         self.assertIs(window.tabs.currentWidget(), window.settings_tab)
         self.assertTrue(player.isVisible())
         self.assertTrue(player.control_fits(player.settings_button))
-        user = ctypes.WinDLL('user32')
-        user.GetWindow.argtypes = [wintypes.HWND, wintypes.UINT]
-        user.GetWindow.restype = wintypes.HWND
-        settings_hwnd = int(window.winId())
-        above = user.GetWindow(int(player.winId()), 3)  # GW_HWNDPREV
-        while above and above != settings_hwnd:
-            above = user.GetWindow(above, 3)
-        self.assertEqual(above, settings_hwnd)
+        if os.name == 'nt':
+            user = ctypes.WinDLL('user32')
+            user.GetWindow.argtypes = [wintypes.HWND, wintypes.UINT]
+            user.GetWindow.restype = wintypes.HWND
+            settings_hwnd = int(window.winId())
+            above = user.GetWindow(int(player.winId()), 3)  # GW_HWNDPREV
+            while above and above != settings_hwnd:
+                above = user.GetWindow(above, 3)
+            self.assertEqual(above, settings_hwnd)
         window.close()
         self.assertFalse(window.isVisible())
         self.assertTrue(player.isVisible())
         self.assertTrue(window.engine.active)
         self.assertFalse(self.api.calls)
 
+    @unittest.skipUnless(os.name == 'nt', 'Windows Win32 HWND/tray restore test')
     def test_taskbar_minimize_with_tray_enabled_and_native_restore(self):
         window = self.window
         player = window.floating
@@ -424,6 +430,7 @@ class GuiTests(unittest.TestCase):
         self.assertTrue(wait_for(lambda: engine.player.position() >= 1900))
         self.assertEqual(len(self.api.calls), 1)
 
+    @unittest.skipUnless(os.name == 'nt', 'Windows RegisterHotKey / WM_HOTKEY test')
     def test_native_hotkey_registration_conflict_and_dispatch(self):
         calls=[]
         first=NativeControls(self.window,lambda:calls.append('R'),lambda:calls.append('P'),lambda:calls.append('S'))
@@ -518,6 +525,7 @@ class GuiTests(unittest.TestCase):
         self.assertEqual(show_tip.call_args.args[1], '下一句')
         self.assertTrue(show_tip.call_args.args[3].contains(position))
 
+    @unittest.skipUnless(os.name == 'nt', 'Windows HWND z-order / WS_EX_TOPMOST test')
     def test_restore_floating_recovers_native_visibility_and_topmost_order(self):
         floating = self.window.floating
         user = ctypes.WinDLL('user32')
@@ -559,11 +567,15 @@ class GuiTests(unittest.TestCase):
         self.window.show_floating()
         original_position = floating.pos()
         floating.showMinimized()
-        self.assertTrue(floating.isMinimized())
-        self.window.show_floating()
-        self.assertFalse(floating.isMinimized())
+        if os.name == 'nt' or sys.platform == 'darwin' or wait_for(lambda: floating.isMinimized(), 400):
+            self.assertTrue(floating.isMinimized())
+            self.window.show_floating()
+            self.assertFalse(floating.isMinimized())
+        else:
+            self.window.show_floating()
         self.assertTrue(floating.isVisible())
-        self.assertEqual(floating.pos(), original_position)
+        if os.name == 'nt' or sys.platform == 'darwin':
+            self.assertEqual(floating.pos(), original_position)
 
         right_edge = max(screen.geometry().right() for screen in APP.screens())
         floating.move(right_edge + 500, original_position.y())
