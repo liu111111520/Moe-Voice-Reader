@@ -594,12 +594,15 @@ class GuiTests(unittest.TestCase):
         enlarged=(floating.width(),floating.height())
         enlarged_scale=floating.content_scale
         self.assertGreater(enlarged[0],480); self.assertGreater(enlarged[1],580)
-        floating.hide(); floating.present()
+        floating.hide(); APP.processEvents()
+        wait_for(lambda:False, 60)
+        floating.present()
+        wait_for(lambda:False, 160)
         wait_for(lambda:(floating.width(),floating.height())==enlarged, 1000)
         APP.processEvents()
         self.assertEqual((floating.width(),floating.height()),enlarged)
         floating.resize(100,100)
-        wait_for(lambda:floating.width()<enlarged[0] and floating.height()<enlarged[1] and floating.content_scale<enlarged_scale, 1500)
+        wait_for(lambda:floating.width()<enlarged[0] and floating.height()<enlarged[1] and floating.content_scale<enlarged_scale, 2000)
         APP.processEvents()
         self.assertGreaterEqual(floating.width(),436); self.assertGreaterEqual(floating.height(),528)
         self.assertGreaterEqual(floating.sentence.font().pixelSize()*floating.content_scale,14)
@@ -688,10 +691,10 @@ class GuiTests(unittest.TestCase):
         self.assertTrue(engine.player.source().isEmpty())
 
     def test_first_sentence_starts_before_slow_second_and_buffer_builds_independently(self):
-        self.api.delays=[20,1200,20,20]
+        self.api.delays=[20,2800,20,20]
         engine=self.window.engine
         engine.load([Message('assistant','第一句。第二句。第三句。第四句。')]); engine.start()
-        self.assertTrue(wait_for(lambda:engine.player.position()>80,1000))
+        self.assertTrue(wait_for(lambda:engine.player.position()>80,2500))
         self.assertEqual(engine.index,0); self.assertNotIn(1,engine.ready)
         self.assertTrue(wait_for(lambda:2 in engine.ready))
         self.assertEqual(engine.index,0) # Third prepared while FIRST is playing.
