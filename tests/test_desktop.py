@@ -29,7 +29,7 @@ MP3 = (bytes.fromhex('fffb9000') + bytes(413)) * 3
 PRICE = f'| `{MODEL}` | \\$0.00 / M UTF-8 bytes |'
 
 
-def spin(milliseconds=80):
+def spin(milliseconds=250):
     loop = QEventLoop(); QTimer.singleShot(milliseconds, loop.quit); loop.exec()
 
 
