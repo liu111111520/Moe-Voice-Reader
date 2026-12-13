@@ -20,11 +20,9 @@ if command -v sips >/dev/null 2>&1 && command -v iconutil >/dev/null 2>&1; then
   for sz in 16 32 128 256 512; do
     sips -z "$sz" "$sz" "$SRC_PNG" --out "$ICONSET_DIR/icon_${sz}x${sz}.png" >/dev/null
     sz2=$((sz * 2))
-    if [ "$sz2" -le 512 ]; then
-      sips -z "$sz2" "$sz2" "$SRC_PNG" --out "$ICONSET_DIR/icon_${sz}x${sz}@2x.png" >/dev/null
-    fi
+    sips -z "$sz2" "$sz2" "$SRC_PNG" --out "$ICONSET_DIR/icon_${sz}x${sz}@2x.png" >/dev/null
   done
-  iconutil -c icns "$ICONSET_DIR" -o "$PROJECT_DIR/assets/reader.icns"
+  iconutil -c icns "$ICONSET_DIR" -o "$PROJECT_DIR/assets/reader.icns" || rm -f "$PROJECT_DIR/assets/reader.icns"
 fi
 
 rm -rf "$PROJECT_DIR/dist/MoeVoiceReader" "$PROJECT_DIR/dist/MoeVoiceReader.app"
@@ -46,11 +44,14 @@ ln -s /Applications "$DMG_STAGE/Applications"
 
 DMG_OUT="$PROJECT_DIR/dist/installer/Moe-Voice-Reader-macOS.dmg"
 rm -f "$DMG_OUT"
-hdiutil create \
-  -volname "Moe Voice Reader" \
-  -srcfolder "$DMG_STAGE" \
-  -ov -format UDZO \
-  "$DMG_OUT"
+for attempt in 1 2 3; do
+  if hdiutil create -volname "Moe Voice Reader" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_OUT"; then
+    break
+  fi
+  echo "hdiutil retry $attempt..."
+  sleep 3
+done
+test -f "$DMG_OUT"
 
 (
   cd "$PROJECT_DIR/dist/installer"

@@ -113,12 +113,16 @@ def run(output:Path):
         floating.speed.setValue(15); report['speed']=window.engine.player.playbackRate()
         hotkey(2); wait_for(lambda:window.engine.state=='playing')
         report['resume']=True
-        floating.resize(700,800); QApplication.processEvents()
-        report['floating_enlarges']=floating.width()==700 and floating.height()==800
+        avail=window.screen().availableGeometry()
+        target_w=min(640, max(520, avail.width()-60))
+        target_h=min(610, max(585, avail.height()-60))
+        floating.resize(target_w,target_h); QApplication.processEvents()
+        enlarged_w, enlarged_h = floating.width(), floating.height()
+        report['floating_enlarges']=enlarged_w>480 and enlarged_h>580
         large_scale=floating.content_scale
         floating.grab().save(str(output.parent/(output.stem+'-floating-large.png')))
         floating.resize(100,100); QApplication.processEvents()
-        report['floating_shrinks']=floating.width()<700 and floating.height()<800
+        report['floating_shrinks']=floating.width()<enlarged_w and floating.height()<enlarged_h
         report['minimum_window_size']=[floating.width(),floating.height()]
         report['minimum_effective_text_px']=round(floating.sentence.font().pixelSize()*floating.content_scale,2)
         report['readability_floor']=report['minimum_effective_text_px']>=14

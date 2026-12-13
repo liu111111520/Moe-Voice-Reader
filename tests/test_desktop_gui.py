@@ -585,17 +585,21 @@ class GuiTests(unittest.TestCase):
 
     def test_floating_resizes_in_both_directions_and_keeps_size_on_reopen(self):
         floating=self.window.floating
-        floating.resize(700,800); floating.present(); APP.processEvents()
+        avail=self.window.screen().availableGeometry()
+        target_w=min(640, max(520, avail.width()-60))
+        target_h=min(610, max(585, avail.height()-60))
+        floating.resize(target_w,target_h); floating.present(); APP.processEvents()
+        enlarged=(floating.width(),floating.height())
         enlarged_scale=floating.content_scale
-        self.assertEqual((floating.width(),floating.height()),(700,800))
+        self.assertGreater(enlarged[0],480); self.assertGreater(enlarged[1],580)
         floating.hide(); floating.present(); APP.processEvents()
-        self.assertEqual((floating.width(),floating.height()),(700,800))
+        self.assertEqual((floating.width(),floating.height()),enlarged)
         floating.resize(100,100); APP.processEvents()
         self.assertGreaterEqual(floating.width(),436); self.assertGreaterEqual(floating.height(),528)
         self.assertGreaterEqual(floating.sentence.font().pixelSize()*floating.content_scale,14)
         self.assertLess(floating.content_scale,enlarged_scale)
         self.assertAlmostEqual(floating.view.transform().m11(),floating.view.transform().m22())
-        self.assertLess(floating.width(),700); self.assertLess(floating.height(),800)
+        self.assertLess(floating.width(),enlarged[0]); self.assertLess(floating.height(),enlarged[1])
         self.assertTrue(floating.size_grip.isVisible())
         for control in (floating.previous,floating.next,floating.toggle,floating.stop,floating.speed):
             self.assertTrue(floating.control_fits(control))

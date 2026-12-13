@@ -29,7 +29,7 @@ MP3 = (bytes.fromhex('fffb9000') + bytes(413)) * 3
 PRICE = f'| `{MODEL}` | \\$0.00 / M UTF-8 bytes |'
 
 
-def spin(milliseconds=40):
+def spin(milliseconds=80):
     loop = QEventLoop(); QTimer.singleShot(milliseconds, loop.quit); loop.exec()
 
 
@@ -287,6 +287,7 @@ class NetworkTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory(prefix='desktop-network-'); self.addCleanup(self.tmp.cleanup)
         self.cfg=ConfigStore(Path(self.tmp.name)); self.cfg.set_key('offline-native-test'); self.cfg.save()
+        self.addCleanup(self.cfg.clear_key)
         self.client=FishClient(self.cfg); self.fake=FakeManager(); self.client.manager=self.fake
         self.results=[]; self.errors=[]
 

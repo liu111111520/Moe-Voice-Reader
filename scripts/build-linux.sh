@@ -11,7 +11,7 @@ fi
 
 RUN_GUI=()
 if [ -z "${DISPLAY:-}" ] && command -v xvfb-run >/dev/null 2>&1; then
-  RUN_GUI=(xvfb-run -a)
+  RUN_GUI=(xvfb-run -a -s "-screen 0 1280x1024x24")
 fi
 
 "${RUN_GUI[@]}" "$PYTHON_BIN" scripts/make_icon.py

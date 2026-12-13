@@ -112,6 +112,7 @@ class ConfigStore:
         self.path = self.directory / "config.json"
         self.key_file = self.directory / ".api_key"
         self._key_account = hashlib.sha256(str(self.home).encode("utf-8")).hexdigest()[:24]
+        self._cached_key: tuple[str, str] | None = None
         self.load_error = ""
         self.settings = Settings()
         try:
@@ -224,6 +225,7 @@ class ConfigStore:
             raise ReaderError("API Key 为空或格式错误，请只在本地设置中填写。")
         if os.name == "nt":
             self.settings.key_cipher = base64.b64encode(protect(key.encode())).decode("ascii")
+            self._cached_key = (self.settings.key_cipher, key)
             return
         fingerprint = self._key_fingerprint(key)
         if sys.platform == "darwin":
@@ -239,6 +241,7 @@ class ConfigStore:
                 if verify and verify.returncode == 0 and verify.stdout.decode("utf-8", errors="ignore").strip() == key:
                     self._delete_key_file()
                     self.settings.key_cipher = f"keychain:macos:{fingerprint}"
+                    self._cached_key = (self.settings.key_cipher, key)
                     return
         elif os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
             res = self._run_secret_tool(
@@ -253,14 +256,18 @@ class ConfigStore:
                 if verify and verify.returncode == 0 and verify.stdout.decode("utf-8", errors="ignore").strip() == key:
                     self._delete_key_file()
                     self.settings.key_cipher = f"secret-tool:linux:{fingerprint}"
+                    self._cached_key = (self.settings.key_cipher, key)
                     return
         self._write_restricted_key(key)
         self.settings.key_cipher = f"file:restricted:{fingerprint}"
+        self._cached_key = (self.settings.key_cipher, key)
 
     def get_key(self) -> str:
         cipher = self.settings.key_cipher
         if not cipher:
             raise ReaderError("请先在设置页填写并保存 Fish Audio API Key。")
+        if self._cached_key is not None and self._cached_key[0] == cipher:
+            return self._cached_key[1]
         if cipher.startswith("keychain:macos"):
             res = self._run_secret_tool([
                 "/usr/bin/security", "find-generic-password",
@@ -268,6 +275,7 @@ class ConfigStore:
             ])
             value = res.stdout.decode("utf-8", errors="ignore").strip() if res and res.returncode == 0 else ""
             if value:
+                self._cached_key = (cipher, value)
                 return value
             raise ReaderError("无法从 macOS 钥匙串读取 API Key，请重新填写并保存。")
         if cipher.startswith("secret-tool:linux"):
@@ -276,6 +284,7 @@ class ConfigStore:
             ])
             value = res.stdout.decode("utf-8", errors="ignore").strip() if res and res.returncode == 0 else ""
             if value:
+                self._cached_key = (cipher, value)
                 return value
             raise ReaderError("无法从系统密钥环读取 API Key，请重新填写并保存。")
         if cipher.startswith("file:restricted"):
@@ -284,10 +293,13 @@ class ConfigStore:
             except OSError:
                 value = ""
             if value:
+                self._cached_key = (cipher, value)
                 return value
             raise ReaderError("无法读取本地受限 Key 文件，请重新填写并保存。")
         try:
-            return protect(base64.b64decode(cipher, validate=True), decrypt=True).decode()
+            value = protect(base64.b64decode(cipher, validate=True), decrypt=True).decode()
+            self._cached_key = (cipher, value)
+            return value
         except (ValueError, UnicodeError):
             raise ReaderError("无法解密本地 Key，请重新填写并保存。") from None
 
@@ -303,6 +315,7 @@ class ConfigStore:
             ])
         self._delete_key_file()
         self.settings.key_cipher = ""
+        self._cached_key = None
 
     def validate_disk_model(self):
         # Recheck the persisted model immediately before every remote request.
