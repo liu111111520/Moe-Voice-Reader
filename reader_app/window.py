@@ -171,7 +171,8 @@ class ReaderWindow(QMainWindow):
             show=self.open_from_launcher,
             register_hotkeys=register_hotkeys,
         )
-        QApplication.instance().installNativeEventFilter(self.native)
+        if os.name == "nt":
+            QApplication.instance().installNativeEventFilter(self.native)
         if os.name != "nt":
             if sys.platform == "darwin":
                 self.hotkey_status.setText("窗口内快捷键：⌘+⌥+R 朗读剪贴板 · 空格 暂停/继续 · Esc 停止（可通过菜单栏图标随时唤起）")
@@ -1051,7 +1052,8 @@ class ReaderWindow(QMainWindow):
             self.safe(self.config.save)
         if self.native:
             self.native.close()
-            QApplication.instance().removeNativeEventFilter(self.native)
+            if os.name == "nt":
+                QApplication.instance().removeNativeEventFilter(self.native)
         if self.tray:
             self.tray.hide()
         self.floating.hide()

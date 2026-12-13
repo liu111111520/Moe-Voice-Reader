@@ -24,7 +24,10 @@ rm -rf "$PROJECT_DIR/dist/MoeVoiceReader"
 
 APP_BIN="$PROJECT_DIR/dist/MoeVoiceReader/MoeVoiceReader"
 mkdir -p "$PROJECT_DIR/build"
-QT_MEDIA_BACKEND="${QT_MEDIA_BACKEND:-ffmpeg}" "${RUN_GUI[@]}" "$APP_BIN" --self-check "$PROJECT_DIR/build/linux-self-check.json"
+QT_MEDIA_BACKEND="${QT_MEDIA_BACKEND:-ffmpeg}" "${RUN_GUI[@]}" "$APP_BIN" --self-check "$PROJECT_DIR/build/linux-self-check.json" || {
+  cat "$PROJECT_DIR/build/linux-self-check.json" 2>/dev/null || true
+  exit 1
+}
 "$PYTHON_BIN" -c 'import json, sys; r = json.load(open("build/linux-self-check.json", encoding="utf-8")); print("Linux self-check passed:", r["passed"]); sys.exit(0 if r.get("passed") else 1)'
 
 ARCH="$(uname -m)"

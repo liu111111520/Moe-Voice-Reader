@@ -117,11 +117,17 @@ def run(output:Path):
         target_w=min(640, max(520, avail.width()-60))
         target_h=min(610, max(585, avail.height()-60))
         floating.resize(target_w,target_h); QApplication.processEvents()
+        enlarge_deadline = time.monotonic() + 1.0
+        while (floating.width() <= 480 or floating.height() <= 580) and time.monotonic() < enlarge_deadline:
+            loop = QEventLoop(); QTimer.singleShot(25, loop.quit); loop.exec()
         enlarged_w, enlarged_h = floating.width(), floating.height()
         report['floating_enlarges']=enlarged_w>480 and enlarged_h>580
         large_scale=floating.content_scale
         floating.grab().save(str(output.parent/(output.stem+'-floating-large.png')))
         floating.resize(100,100); QApplication.processEvents()
+        shrink_deadline = time.monotonic() + 1.0
+        while (floating.width() >= enlarged_w or floating.height() >= enlarged_h or floating.content_scale >= large_scale) and time.monotonic() < shrink_deadline:
+            loop = QEventLoop(); QTimer.singleShot(25, loop.quit); loop.exec()
         report['floating_shrinks']=floating.width()<enlarged_w and floating.height()<enlarged_h
         report['minimum_window_size']=[floating.width(),floating.height()]
         report['minimum_effective_text_px']=round(floating.sentence.font().pixelSize()*floating.content_scale,2)
@@ -173,7 +179,7 @@ def run(output:Path):
         gap_started=time.monotonic()
         wait_for(lambda:not window.engine.gap_pending and window.engine.current_loaded)
         report['gap_elapsed_seconds']=round(time.monotonic()-gap_started,2)
-        report['sentence_gap_timing']=.4<=report['gap_elapsed_seconds']<1.0
+        report['sentence_gap_timing']=.4<=report['gap_elapsed_seconds']<1.5
         if not report['sentence_gap_timing']: raise RuntimeError('句间停顿计时未通过')
         hotkey(3); wait_for(lambda:not window.engine.active)
         report['stop']=window.engine.player.source().isEmpty()

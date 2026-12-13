@@ -588,13 +588,19 @@ class GuiTests(unittest.TestCase):
         avail=self.window.screen().availableGeometry()
         target_w=min(640, max(520, avail.width()-60))
         target_h=min(610, max(585, avail.height()-60))
-        floating.resize(target_w,target_h); floating.present(); APP.processEvents()
+        floating.resize(target_w,target_h); floating.present()
+        wait_for(lambda:floating.width()>480 and floating.height()>580 and floating.content_scale>1.0, 1500)
+        APP.processEvents()
         enlarged=(floating.width(),floating.height())
         enlarged_scale=floating.content_scale
         self.assertGreater(enlarged[0],480); self.assertGreater(enlarged[1],580)
-        floating.hide(); floating.present(); APP.processEvents()
+        floating.hide(); floating.present()
+        wait_for(lambda:(floating.width(),floating.height())==enlarged, 1000)
+        APP.processEvents()
         self.assertEqual((floating.width(),floating.height()),enlarged)
-        floating.resize(100,100); APP.processEvents()
+        floating.resize(100,100)
+        wait_for(lambda:floating.width()<enlarged[0] and floating.height()<enlarged[1] and floating.content_scale<enlarged_scale, 1500)
+        APP.processEvents()
         self.assertGreaterEqual(floating.width(),436); self.assertGreaterEqual(floating.height(),528)
         self.assertGreaterEqual(floating.sentence.font().pixelSize()*floating.content_scale,14)
         self.assertLess(floating.content_scale,enlarged_scale)
@@ -682,10 +688,10 @@ class GuiTests(unittest.TestCase):
         self.assertTrue(engine.player.source().isEmpty())
 
     def test_first_sentence_starts_before_slow_second_and_buffer_builds_independently(self):
-        self.api.delays=[20,700,20,20]
+        self.api.delays=[20,1200,20,20]
         engine=self.window.engine
         engine.load([Message('assistant','第一句。第二句。第三句。第四句。')]); engine.start()
-        self.assertTrue(wait_for(lambda:engine.player.position()>80,500))
+        self.assertTrue(wait_for(lambda:engine.player.position()>80,1000))
         self.assertEqual(engine.index,0); self.assertNotIn(1,engine.ready)
         self.assertTrue(wait_for(lambda:2 in engine.ready))
         self.assertEqual(engine.index,0) # Third prepared while FIRST is playing.
@@ -735,7 +741,7 @@ class GuiTests(unittest.TestCase):
     def test_rebuffer_waits_for_sufficient_audio_then_recovers(self):
         engine=self.window.engine
         engine.set_sentence_gap(0)
-        self.api.delays=[20,500,70,70,70]
+        self.api.delays=[20,1500,70,70,70]
         engine.load([Message('assistant','第一句。第二句。第三句。第四句。第五句。')]); engine.start()
         self.assertTrue(wait_for(lambda:engine.player.position()>80))
         # Force an underrun while the second request is pending. Raising the
