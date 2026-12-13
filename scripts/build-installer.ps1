@@ -19,7 +19,11 @@ New-Item -ItemType Directory -Path $outputDir, $licenses -Force | Out-Null
 $versionFile = Get-Content -LiteralPath (Join-Path $project 'reader_app\__init__.py') -Raw
 if ($versionFile -notmatch '(?m)^VERSION = "(\d+\.\d+\.\d+)"\r?$') { throw 'App version was not found.' }
 $version = $Matches[1]
-$envInfo = & $python -c 'import pathlib, sys, PyInstaller; print(pathlib.Path(sys.base_prefix)); print(pathlib.Path(PyInstaller.__file__).parent.parent / f"pyinstaller-{PyInstaller.__version__}.dist-info" / "licenses" / "COPYING.txt")'
+$envInfo = @'
+import pathlib, sys, PyInstaller
+print(pathlib.Path(sys.base_prefix))
+print(pathlib.Path(PyInstaller.__file__).parent.parent / f"pyinstaller-{PyInstaller.__version__}.dist-info" / "licenses" / "COPYING.txt")
+'@ | & $python -
 if ($LASTEXITCODE -ne 0) { throw 'Could not locate upstream licenses in the build environment.' }
 
 $nsisRoot = Split-Path -Parent $compiler

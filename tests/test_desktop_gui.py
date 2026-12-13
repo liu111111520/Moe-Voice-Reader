@@ -39,7 +39,7 @@ class FakeApi(QObject):
         self.failure_status = None; self.fail_status = None; self.audio = SAMPLE
     def cancel(self): self.epoch+=1; self.pending=0
     def set_proxy(self): pass
-    def synthesize(self, text, voice, success, failure):
+    def synthesize(self, text, voice, success, failure, *, force_price=False):
         epoch=self.epoch; self.calls.append(text); self.voice_calls.append(voice); self.pending+=1; self.maximum=max(self.maximum,self.pending)
         call_number=len(self.calls)
         def finish():
@@ -70,32 +70,60 @@ class GuiTests(unittest.TestCase):
         self.window.quit_app(); wait_for(lambda:self.window.closed)
         APP.processEvents(); self.window.deleteLater(); APP.processEvents(); self.tmp.cleanup()
 
-    def test_clipboard_preview_and_legacy_import_without_manual_import_button(self):
+    def test_speaker_icon_settings_layout_and_sticky_save_bar(self):
         self.assertFalse(self.reads); self.assertFalse(self.api.calls)
         self.assertTrue(self.window.floating.isVisible())
         self.assertFalse(self.window.isVisible())
         self.assertEqual(self.window.tabs.count(), 2)
-        for panel in (self.window, self.window.floating.canvas):
-            self.assertFalse(any('导入对话文件' in button.text() for button in panel.findChildren(QPushButton)))
-        self.assertTrue(self.window.restore_import_button.isHidden())
-        self.assertIs(self.window.reading_pages.currentWidget(), self.window.clipboard_panel)
-        self.window.read_clipboard(play=False)
-        self.assertEqual(len(self.reads),1); self.assertFalse(self.api.calls)
-        file=self.home/'dialog.md'; file.write_text('# User\n问题\n# ChatGPT\n回答\n# User\n再问\n# ChatGPT\n再回答',encoding='utf-8')
-        self.cfg.settings.last_import = str(file)
-        self.window.restore_import()
-        self.assertIs(self.window.tabs.currentWidget(), self.window.reading_tab)
-        self.assertIs(self.window.reading_pages.currentWidget(), self.window.conversation_panel)
-        self.assertFalse(self.window.restore_import_button.isHidden())
-        self.assertEqual(self.window.table.rowCount(),4); self.assertFalse(self.api.calls)
-        self.window.mode.setCurrentIndex(0); self.window._prepare_import()
-        self.assertEqual([s.message_index for s in self.window.engine.segments],[1,3])
-        self.window.mode.setCurrentIndex(1); self.window._prepare_import()
-        self.assertEqual([s.message_index for s in self.window.engine.segments],[0,1,2,3])
-        self.window.read_clipboard(play=False)
-        self.assertIs(self.window.reading_pages.currentWidget(), self.window.clipboard_panel)
-        self.window.restore_import_button.click()
-        self.assertIs(self.window.reading_pages.currentWidget(), self.window.conversation_panel)
+        self.assertFalse(self.window.floating.clipboard_button.icon().isNull())
+        self.assertIn('朗读剪贴板', self.window.floating.clipboard_button.toolTip())
+        self.window.show_settings()
+        self.assertTrue(self.window.save_button.isVisibleTo(self.window.settings_tab))
+        self.assertFalse(self.window.advanced_panel.isVisible())
+        self.window.advanced_toggle.setChecked(True)
+        self.assertTrue(self.window.advanced_panel.isVisible())
+        self.window.advanced_toggle.setChecked(False)
+        self.assertFalse(self.window.advanced_panel.isVisible())
+
+        # Quick paste-and-save guide reads clipboard once and triggers model check.
+        self.window.open_from_launcher(check_on_launch=True)
+        self.window.clipboard_reader = lambda: '  "pasted-key-demo"  '
+        self.window.paste_and_save_key()
+        self.assertEqual(ConfigStore(self.home).get_key(), 'pasted-key-demo')
+        self.assertEqual(self.probe.calls, ['你好。'])
+        self.assertTrue(wait_for(lambda: self.window.floating.model_status.text() == '模型可用'))
+
+    def test_developer_dubbing_exports_mp3_and_srt_and_supports_cancel(self):
+        self.cfg.set_key('offline-dub-key'); self.cfg.save()
+        self.window.show_dubbing()
+        self.assertIs(self.window.tabs.currentWidget(), self.window.dubbing_tab)
+        self.window.dub_text.setPlainText('大家好，这是第一段视频配音。这是第二段配音内容！')
+        self.assertIn('2 段', self.window.dub_stats.text())
+        out_mp3 = self.home / 'exports' / 'demo-video.mp3'
+        self.window.dub_gap.setValue(0.5)
+        self.window.export_dubbing(out_mp3)
+        self.assertTrue(self.window.dub_cancel_button.isVisible())
+        self.assertTrue(wait_for(lambda: not self.window.dub_controller.running))
+        self.assertTrue(out_mp3.is_file())
+        out_srt = out_mp3.with_suffix('.srt')
+        self.assertTrue(out_srt.is_file())
+        from reader_app.audio import inspect_mp3
+        info = inspect_mp3(out_mp3.read_bytes())
+        self.assertGreater(info['duration_ms'], 28000)
+        srt_text = out_srt.read_text(encoding='utf-8')
+        self.assertIn('大家好，这是第一段视频配音。', srt_text)
+        self.assertIn('这是第二段配音内容！', srt_text)
+        self.assertTrue(self.window.dub_preview_button.isEnabled())
+        self.assertEqual(self.window.floating.model_status.text(), '模型可用')
+
+        # Cancellation halts remaining synthesis without writing file.
+        self.api.delays = [300, 300]
+        cancel_mp3 = self.home / 'exports' / 'cancelled.mp3'
+        self.window.dub_text.setPlainText('未缓存的新句子一。未缓存的新句子二。')
+        self.window.export_dubbing(cancel_mp3)
+        self.window.dub_controller.cancel()
+        self.assertFalse(self.window.dub_controller.running)
+        self.assertFalse(cancel_mp3.exists())
 
     def test_new_launch_checks_model_once_and_guides_missing_key(self):
         self.window.open_from_launcher(check_on_launch=True)
@@ -110,19 +138,55 @@ class GuiTests(unittest.TestCase):
         self.assertFalse(self.probe.calls)
         self.window.key_input.setText('offline-key-test')
         self.window.save_settings()
-        self.window.open_from_launcher()
-        self.assertFalse(self.probe.calls)
-        self.assertEqual(self.window.floating.model_status.text(), '模型待检测')
-        self.window.open_from_launcher(check_on_launch=True)
-        self.window.open_from_launcher()
+        self.assertFalse(self.window.recheck_button.isEnabled())
         self.assertEqual(self.probe.calls, ['你好。'])
         self.assertTrue(wait_for(lambda: self.window.floating.model_status.text() == '模型可用'))
+        self.assertTrue(self.window.recheck_button.isEnabled())
         self.window.open_from_launcher()
         self.assertEqual(self.probe.calls, ['你好。'])
         self.assertEqual(ConfigStore(self.home).get_key(), 'offline-key-test')
         self.assertFalse(self.reads)
         self.assertFalse(self.api.calls)
         self.assertEqual(self.window.library.stats()['count'], 0)
+
+    def test_playback_synthesis_updates_model_status_and_key_controls(self):
+        self.cfg.set_key('offline-playback-key'); self.cfg.save()
+        self.window._refresh_key_status()
+        self.assertTrue(self.window.clear_key_button.isEnabled())
+        self.assertIn('已保存', self.window.key_status.text())
+        self.window._model_status('pending', '模型状态待确认', '上次检测超时')
+        self.assertTrue(self.window.floating.model_detail_label.isVisible())
+        self.window.read_clipboard()
+        self.assertTrue(wait_for(lambda: self.window.floating.model_status.text() == '模型可用'))
+        self.assertFalse(self.window.floating.model_detail_label.isVisible())
+        self.window.clear_saved_key()
+        self.assertFalse(self.window.clear_key_button.isEnabled())
+        self.assertEqual(self.window.floating.model_status.text(), '请添加 Key')
+
+    def test_settings_inline_error_dirty_badge_and_test_voice_guard(self):
+        self.cfg.set_key('offline-preview-key'); self.cfg.save()
+        self.window._refresh_key_status()
+        self.window._update_dirty_state()
+        self.window.show_settings()
+        self.assertIn('已保存', self.window.dirty_badge.text())
+        self.window.voice_preset.setCurrentIndex(self.window.voice_preset.findData(VOICE_PRESETS[-1][1]))
+        self.assertIn('未保存', self.window.dirty_badge.text())
+        self.window.safe(self.window.test_voice)
+        self.assertTrue(self.window.settings_error.isVisible())
+        self.assertIn('尚未保存', self.window.settings_error.text())
+        self.window.save_settings()
+        self.assertFalse(self.window.settings_error.isVisible())
+        self.assertIn('已保存', self.window.dirty_badge.text())
+        self.window.test_voice()
+        self.assertTrue(wait_for(lambda: bool(self.api.calls)))
+        # Idle move_sentence should not auto-start TTS.
+        self.window.engine.stop()
+        calls_before = len(self.api.calls)
+        self.window.engine.load([Message('assistant', '第一句。第二句。')])
+        self.window.engine.move_sentence(1)
+        self.assertFalse(self.window.engine.active)
+        self.assertEqual(self.window.engine.index, 1)
+        self.assertEqual(len(self.api.calls), calls_before)
 
     def test_market_links_and_voice_presets(self):
         window = self.window
@@ -211,7 +275,7 @@ class GuiTests(unittest.TestCase):
         player.clipboard_button.click()
         self.assertTrue(wait_for(lambda: window.engine.player.position() > 100))
         self.assertEqual(len(self.reads), 1)
-        window.tabs.setCurrentWidget(window.reading_tab)
+        window.tabs.setCurrentWidget(window.dubbing_tab)
         self.assertEqual(player.settings_button.text(), '')
         self.assertFalse(player.settings_button.icon().isNull())
         self.assertEqual(player.settings_button.toolTip(), '设置')
@@ -283,7 +347,7 @@ class GuiTests(unittest.TestCase):
         self.assertTrue(wait_for(lambda: not player.isVisible()))
         position = window.engine.player.position()
         self.assertTrue(wait_for(lambda: window.engine.player.position() > position))
-        next(action for action in window.tray_menu.actions() if action.text() == '设置').trigger()
+        next(action for action in window.tray_menu.actions() if action.text() == '基本设置').trigger()
         self.assertTrue(window.isVisible())
         self.assertFalse(player.isVisible())
         window.close()
@@ -338,17 +402,17 @@ class GuiTests(unittest.TestCase):
         try: self.assertIsNotNone(second.get(key))
         finally: second.close()
 
-    def test_import_selected_message_and_resume_after_reopening(self):
-        file=self.home/'selected.md'; file.write_text('用户：问题一\nChatGPT：回答一。\n用户：问题二\nChatGPT：回答二。',encoding='utf-8')
-        self.window.import_file(file); self.window.table.selectRow(3); self.window.play_selected()
-        engine=self.window.engine
-        self.assertEqual(engine.segments[engine.index].message_index,3)
-        self.assertTrue(wait_for(lambda:engine.player.position()>100))
-        engine.player.setPosition(2000); engine.pause_toggle(); engine.stop()
-        self.window.play_import()
-        self.assertTrue(wait_for(lambda:engine.player.position()>=1900))
-        self.assertEqual(engine.segments[engine.index].message_index,3)
-        self.assertEqual(len(self.api.calls),1)
+    def test_playback_progress_resumes_after_stop_and_reopen(self):
+        engine = self.window.engine
+        engine.load([Message('assistant', '第一句。')])
+        engine.start()
+        self.assertTrue(wait_for(lambda: engine.player.position() > 100))
+        engine.player.setPosition(2000)
+        engine.pause_toggle()
+        engine.stop()
+        engine.start()
+        self.assertTrue(wait_for(lambda: engine.player.position() >= 1900))
+        self.assertEqual(len(self.api.calls), 1)
 
     def test_native_hotkey_registration_conflict_and_dispatch(self):
         calls=[]

@@ -8,12 +8,39 @@ import re
 import time
 
 from PySide6.QtCore import QObject, QTimer, QUrl, Signal
-from PySide6.QtNetwork import QNetworkAccessManager, QNetworkProxy, QNetworkProxyFactory, QNetworkReply, QNetworkRequest
+from PySide6.QtNetwork import QNetworkAccessManager, QNetworkProxy, QNetworkProxyFactory, QNetworkReply, QNetworkRequest, QSslSocket
 
 from .config import ConfigStore, MODEL, ReaderError
 
 PRICE_URL = "https://docs.fish.audio/developer-guide/models-pricing/pricing-and-rate-limits.md"
 API = "https://api.fish.audio"
+PRICE_TTL_SECONDS = 300.0
+
+
+def _http_error_detail(data: bytes) -> str:
+    if not data:
+        return ""
+    text = data.decode("utf-8", errors="replace").strip()
+    detail = ""
+    try:
+        parsed = json.loads(text)
+        if isinstance(parsed, dict):
+            for key in ("detail", "message", "error"):
+                value = parsed.get(key)
+                if isinstance(value, str) and value.strip():
+                    detail = value.strip()
+                    break
+                if isinstance(value, dict) and isinstance(value.get("message"), str):
+                    detail = value["message"].strip()
+                    break
+    except ValueError:
+        pass
+    if not detail and not text.startswith("<"):
+        detail = text.splitlines()[0].strip() if text.splitlines() else ""
+    detail = " ".join(detail.split())
+    if not detail or re.search(r"bearer\s+|sk-(?:fish-|proj-)?[A-Za-z0-9_-]{12,}", detail, re.I):
+        return ""
+    return detail[:117] + "..." if len(detail) > 120 else detail
 
 
 class NonzeroModelPrice(ReaderError):
@@ -41,6 +68,7 @@ class FishClient(QObject):
         self.starts = deque()
         self.verified_voices = {}
         self.policy = None
+        self.policy_checked_at = -1e9
         self.tts_attempts = 0
         self.failure_kind=""
         self.failure_status = None
@@ -52,6 +80,8 @@ class FishClient(QObject):
         self.set_proxy()
 
     def set_proxy(self):
+        self.policy = None
+        self.policy_checked_at = -1e9
         QNetworkProxyFactory.setUseSystemConfiguration(bool(self.config.settings.use_system_proxy))
         if self.config.settings.use_system_proxy:
             self.manager.setProxy(QNetworkProxy(QNetworkProxy.ProxyType.DefaultProxy))
@@ -126,13 +156,21 @@ class FishClient(QObject):
                 elif status and int(status) != 200:
                     self.failure_status = int(status)
                     kind = "rate_limit" if status == 429 else "service" if int(status) >= 500 else "policy"
+                    detail = _http_error_detail(bytes(buffer))
+                    suffix = f" 详情：{detail}" if detail else ""
                     if url == PRICE_URL:
-                        fail(f"无法读取官方价格表（HTTP {status}），本次未发送合成请求。", kind)
+                        fail(f"无法读取官方价格表（HTTP {status}），本次未发送合成请求。{suffix}", kind)
                     elif method == "POST" and status == 402:
-                        fail("Fish Audio 拒绝免费合成（HTTP 402），可能需要 API 额度。")
+                        fail(f"Fish Audio 拒绝免费合成（HTTP 402），可能需要 API 额度。{suffix}")
                     else:
-                        fail(f"Fish Audio 请求失败（HTTP {status}）。", kind)
-                elif reply.error() != QNetworkReply.NetworkError.NoError: fail("无法连接免费服务。请检查网络及系统代理；已停止，不会付费回退。","network")
+                        fail(f"Fish Audio 请求失败（HTTP {status}）。{suffix}", kind)
+                elif reply.error() != QNetworkReply.NetworkError.NoError:
+                    reason = getattr(reply, "errorString", lambda: "")().strip()
+                    backend = QSslSocket.activeBackend() or "unknown"
+                    if reason and reason.lower() != "unknown error":
+                        fail(f"无法连接免费服务（{reason}；TLS: {backend}）。请检查网络及系统代理；已停止，不会付费回退。", "network")
+                    else:
+                        fail(f"无法连接免费服务（TLS: {backend}）。请检查网络及系统代理；已停止，不会付费回退。", "network")
                 elif status != 200: fail("没有取得有效 HTTP 响应，已停止。","network")
                 else: success(bytes(buffer), headers)
             finally: reply.deleteLater()
@@ -144,13 +182,22 @@ class FishClient(QObject):
                 row = zero_price_row(data.decode("utf-8"))
                 self.policy = {"checked_at": datetime.now(timezone.utc).isoformat(), "row": row,
                                "sha256": hashlib.sha256(data).hexdigest(), "url": PRICE_URL}
+                self.policy_checked_at = time.monotonic()
                 success(self.policy)
             except NonzeroModelPrice as error:
+                self.policy = None
+                self.policy_checked_at = -1e9
                 self.failure_kind = "priced"
                 failure(str(error))
             except (ReaderError, UnicodeError) as error:
+                self.policy = None
+                self.policy_checked_at = -1e9
                 failure(str(error) if isinstance(error, ReaderError) else "无法解析官方价格页，已停止。")
-        self._request("GET", PRICE_URL, None, received, failure)
+        def failed(message):
+            self.policy = None
+            self.policy_checked_at = -1e9
+            failure(message)
+        self._request("GET", PRICE_URL, None, received, failed)
 
     def wallet(self, success, failure):
         def received(data, _headers):
@@ -160,7 +207,7 @@ class FishClient(QObject):
             except (ValueError, KeyError): failure("余额接口响应无效，请在官方开发者账单中核实。")
         self._request("GET", API + "/wallet/self/api-credit", None, received, failure)
 
-    def synthesize(self, text: str, voice: str, success, failure):
+    def synthesize(self, text: str, voice: str, success, failure, *, force_price: bool = False):
         epoch = self.epoch
         self.failure_kind=""
         self.failure_status = None
@@ -177,11 +224,15 @@ class FishClient(QObject):
                 self.notice.emit(f"本地安全限速，约 {wait_ms // 1000 + 1} 秒后继续。")
                 self.rate_callback = begin; self.rate_timer.start(wait_ms); return
             self.starts.append(now)
+            if not force_price and self.policy is not None and now - self.policy_checked_at < PRICE_TTL_SECONDS:
+                verify_voice()
+                return
             self.notice.emit("正在核实官方免费价格…")
             self.check_price(lambda _policy: verify_voice(), failure)
         def verify_voice():
             if epoch != self.epoch: return
             if time.monotonic() - self.verified_voices.get(voice, -1e9) < 1800: post(); return
+            self.notice.emit("正在验证音色信息…")
             def received(data, _headers):
                 try:
                     info = json.loads(data)

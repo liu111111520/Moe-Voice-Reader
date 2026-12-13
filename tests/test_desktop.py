@@ -16,6 +16,7 @@ from reader_app.config import ConfigStore, MODEL, VOICE, ReaderError, protect
 from reader_app.text import Message, build_segments, clean_text, document_id, load_conversation, parse_conversation, split_text, validate_text, reading_sentences
 from reader_app.storage import Library, audio_key
 from reader_app.audio import inspect_mp3
+from reader_app.dubbing import format_srt, generate_silence_mp3, merge_mp3_segments, strip_mp3_tags
 from reader_app.network import API, PRICE_URL, FishClient, zero_price_row
 from reader_app.buffering import BufferPolicy
 
@@ -209,8 +210,9 @@ class CoreTests(unittest.TestCase):
 
 class FakeReply(QObject):
     readyRead=Signal(); finished=Signal()
-    def __init__(self,status,body,headers,hold=False):
+    def __init__(self,status,body,headers,hold=False,net_error=QNetworkReply.NetworkError.NoError,err_str=''):
         super().__init__(); self.status=status; self.body=body; self.headers=headers; self.cancelled=False; self.done=False
+        self.net_error=net_error; self.err_str=err_str
         if not hold: QTimer.singleShot(1,self.deliver)
     def deliver(self):
         if not self.done: self.readyRead.emit(); self.done=True; self.finished.emit()
@@ -218,16 +220,21 @@ class FakeReply(QObject):
         result,self.body=self.body,b''; return QByteArray(result)
     def attribute(self,_name): return self.status
     def rawHeaderPairs(self): return [(QByteArray(k.encode()),QByteArray(v.encode())) for k,v in self.headers.items()]
-    def error(self): return QNetworkReply.NetworkError.OperationCanceledError if self.cancelled else QNetworkReply.NetworkError.NoError
+    def error(self): return QNetworkReply.NetworkError.OperationCanceledError if self.cancelled else self.net_error
+    def errorString(self): return self.err_str
     def abort(self):
         self.cancelled=True
         if not self.done: self.done=True; self.finished.emit()
 
 
 class FakeManager:
-    def __init__(self): self.calls=[]; self.price=PRICE; self.tts_status=200; self.echo=None; self.hold_post=False
+    def __init__(self):
+        self.calls=[]; self.price=PRICE; self.tts_status=200; self.tts_body=MP3; self.echo=None; self.hold_post=False
+        self.net_error=QNetworkReply.NetworkError.NoError; self.err_str=''
     def get(self,request):
         url=request.url().toString(); self.calls.append(('GET',request,None))
+        if self.net_error != QNetworkReply.NetworkError.NoError:
+            return FakeReply(None, b'', {}, net_error=self.net_error, err_str=self.err_str)
         if url==PRICE_URL: return FakeReply(200,self.price.encode(),{})
         if '/model/' in url: return FakeReply(200,json.dumps({'_id':VOICE,'type':'tts','state':'trained'}).encode(),{})
         return FakeReply(200,b'{"credit":"0"}',{})
@@ -235,7 +242,7 @@ class FakeManager:
         self.calls.append(('POST',request,bytes(body)))
         headers={'content-type':'audio/mpeg'}
         if self.echo: headers['model']=self.echo
-        self.last_reply=FakeReply(self.tts_status,MP3,headers,self.hold_post)
+        self.last_reply=FakeReply(self.tts_status,self.tts_body,headers,self.hold_post,net_error=self.net_error,err_str=self.err_str)
         return self.last_reply
 
 
@@ -310,6 +317,53 @@ class NetworkTests(unittest.TestCase):
         self.cfg.path.write_text('{"model":"drama-3"}')
         self.client.synthesize('测试',VOICE,lambda *v:self.results.append(v),self.errors.append); spin()
         self.assertEqual(len(self.fake.calls),0)
+
+    def test_network_and_http_errors_include_diagnostic_details(self):
+        self.fake.net_error = QNetworkReply.NetworkError.ProxyConnectionRefusedError
+        self.fake.err_str = 'Connection refused by proxy'
+        self.client.synthesize('测试', VOICE, lambda *v: self.results.append(v), self.errors.append); spin()
+        self.assertIn('Connection refused by proxy', self.errors[0])
+        self.assertIn('TLS:', self.errors[0])
+
+        self.fake.net_error = QNetworkReply.NetworkError.NoError
+        self.fake.err_str = ''
+        self.fake.tts_status = 400
+        self.fake.tts_body = json.dumps({'detail': 'Invalid reference audio'}).encode()
+        self.errors.clear()
+        self.client.synthesize('测试', VOICE, lambda *v: self.results.append(v), self.errors.append); spin()
+        self.assertIn('HTTP 400', self.errors[0])
+        self.assertIn('Invalid reference audio', self.errors[0])
+
+    def test_price_ttl_cache_skips_repeat_fetch_and_force_price_refetches(self):
+        self.client.synthesize('第一句', VOICE, lambda *v: self.results.append(v), self.errors.append); spin()
+        self.client.synthesize('第二句', VOICE, lambda *v: self.results.append(v), self.errors.append); spin()
+        price_gets = [c for c in self.fake.calls if c[0] == 'GET' and c[1].url().toString() == PRICE_URL]
+        self.assertEqual(len(price_gets), 1)
+        self.fake.price = PRICE.replace('0.00', '15.00')
+        self.errors.clear()
+        self.client.synthesize('第三句', VOICE, lambda *v: self.results.append(v), self.errors.append, force_price=True); spin()
+        self.assertEqual(self.client.failure_kind, 'priced')
+        self.assertIn('未发送合成请求', self.errors[0])
+
+    def test_dubbing_mp3_merge_silence_and_srt_generation(self):
+        id3_header = b'ID3\x03\x00\x00\x00\x00\x00\x00'
+        tagged = id3_header + MP3 + b'TAG' + bytes(125)
+        stripped, meta = strip_mp3_tags(tagged)
+        self.assertEqual(stripped, MP3)
+        self.assertEqual(meta['frames'], 3)
+        silence = generate_silence_mp3(500, version=meta['version'], sample_rate=meta['sample_rate'], channel_mode=meta['channel_mode'])
+        self.assertGreaterEqual(inspect_mp3(silence)['duration_ms'], 490)
+        merged, timeline, total_ms = merge_mp3_segments([('第一句台词。', tagged), ('第二句台词。', MP3)], gap_seconds=0.5)
+        self.assertEqual(inspect_mp3(merged)['duration_ms'], total_ms)
+        self.assertGreater(total_ms, meta['duration_ms'] * 2 + 450)
+        self.assertEqual(len(timeline), 2)
+        self.assertEqual(timeline[0]['start_ms'], 0)
+        self.assertGreater(timeline[1]['start_ms'], timeline[0]['end_ms'])
+        srt = format_srt(timeline)
+        self.assertIn('1\n00:00:00,000 --> ', srt)
+        self.assertIn('第一句台词。', srt)
+        self.assertIn('2\n', srt)
+        self.assertIn('第二句台词。', srt)
 
 
 if __name__=='__main__': unittest.main(verbosity=2)

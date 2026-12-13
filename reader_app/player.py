@@ -13,6 +13,8 @@ from .buffering import BufferPolicy
 class PlaybackEngine(QObject):
     changed = Signal(dict)
     error = Signal(str)
+    synthesis_succeeded = Signal()
+    synthesis_failed = Signal(str, str, object)
     def __init__(self, config: ConfigStore, library: Library, api, parent=None):
         super().__init__(parent)
         self.config, self.library, self.api = config, library, api
@@ -170,6 +172,9 @@ class PlaybackEngine(QObject):
                 self.ready[index] = self.library.put(key, data)
                 self._remember_duration(index,self.ready[index].duration_ms)
                 self._protect(); self.library.prune()
+                self.synthesis_succeeded.emit()
+                if self.paused and hasattr(self.api, "set_paused"):
+                    self.api.set_paused(True)
                 if index == self.index and not self.rebuffering: self._play_ready()
                 self._schedule_pump()
                 self._emit()
@@ -177,7 +182,12 @@ class PlaybackEngine(QObject):
         def failure(message):
             if epoch != self.epoch or not self.active: return
             self.fetching=None
-            if getattr(self.api,"failure_kind","") in {"network","service","rate_limit"}:
+            kind = getattr(self.api, "failure_kind", "")
+            status = getattr(self.api, "failure_status", None)
+            self.synthesis_failed.emit(message, kind, status)
+            if self.paused and hasattr(self.api, "set_paused"):
+                self.api.set_paused(True)
+            if kind in {"network","service","rate_limit"}:
                 self.fetch_error=message; self.generation_stage="network_error"
                 self.note="后台生成已暂停；已有音频仍可播放。点击恢复生成可手动重试。"
                 self._schedule_pump(); self._emit()
@@ -267,7 +277,7 @@ class PlaybackEngine(QObject):
         if hasattr(self.api,"set_paused"): self.api.set_paused(self.paused)
         self._emit()
 
-    def stop(self):
+    def _stop_internal(self, emit=True):
         if self.active: self.save_progress()
         if self.current_loaded: self.restore_ms=self.player.position()
         self.active = self.paused = False
@@ -277,7 +287,11 @@ class PlaybackEngine(QObject):
         self.player.stop(); self.player.setSource(QUrl())
         self.current_loaded = False; self.fetching = None; self.ready.clear(); self._protect()
         self.state = "stopped"; self.note = "已停止，后续请求已取消。"
-        self._emit()
+        if emit:
+            self._emit()
+
+    def stop(self):
+        self._stop_internal(emit=True)
 
     def save_progress(self):
         if self.document and self.active and self.index < len(self.segments):
@@ -313,15 +327,46 @@ class PlaybackEngine(QObject):
             elif not self.paused: self.gap_timer.start(self.gap_remaining_ms)
         self._emit()
 
+    def _jump_to_sentence(self, target: int):
+        self.config.validate()
+        if not self.active:
+            self.index = target
+            self.restore_ms = 0
+            self._emit()
+            return
+        was_paused = self.paused
+        self._stop_internal(emit=False)
+        self.index = target
+        self.restore_ms = 0
+        self.active = True
+        self.paused = was_paused
+        self.state = "paused" if was_paused else "loading"
+        self._ensure(target)
+        if was_paused and self.fetching is None and hasattr(self.api, "set_paused"):
+            self.api.set_paused(True)
+        self._emit()
+
     def move_sentence(self, step):
         if not self.segments: raise ReaderError("请先准备朗读内容。")
-        target=max(0,min(len(self.segments)-1,self.index+step))
-        was_paused=self.active and self.paused
-        self.stop()
-        self.index=target; self.restore_ms=0
-        self.active=True; self.paused=was_paused
-        self.state="paused" if was_paused else "loading"
-        self._ensure(target); self._emit()
+        target = max(0, min(len(self.segments) - 1, self.index + step))
+        self._jump_to_sentence(target)
+
+    def seek_ratio(self, ratio: float):
+        if not self.segments:
+            return
+        ratio = max(0.0, min(1.0, float(ratio)))
+        self._timeline(0)
+        total = self._prefix_ms[-1]
+        if total <= 0:
+            return
+        target_ms = round(ratio * total)
+        target = len(self.segments) - 1
+        for i in range(len(self.segments)):
+            if target_ms < self._prefix_ms[i + 1]:
+                target = i
+                break
+        if target != self.index or self.active:
+            self._jump_to_sentence(target)
 
     def _remember_duration(self,index,duration):
         if duration>0 and self.durations.get(index)!=duration:

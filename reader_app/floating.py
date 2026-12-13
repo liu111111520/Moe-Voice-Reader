@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from PySide6.QtCore import QRect, QSize, QTimer, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
-from PySide6.QtWidgets import QApplication,QHBoxLayout,QLabel,QProgressBar,QPushButton,QSlider,QVBoxLayout,QWidget,QSizeGrip,QDoubleSpinBox,QGraphicsScene
+from PySide6.QtWidgets import QApplication,QHBoxLayout,QLabel,QPushButton,QSlider,QSizePolicy,QVBoxLayout,QWidget,QSizeGrip,QDoubleSpinBox,QGraphicsScene
 from . import APP_NAME, VERSION
-from .playback_ui import PlayerButton, SentenceView
+from .playback_ui import ClickableProgressBar, PlayerButton, SentenceView
 from .theme import dark_titlebar
 from .scaling import ScaledView
 from .win32 import show_topmost
@@ -62,7 +62,7 @@ QWidget#floatingCanvas QWidget#sentenceView{font-size:17px;font-weight:550}
         self.error_label = QLabel()
         self.error_label.setTextFormat(Qt.TextFormat.PlainText)
         self.error_label.setWordWrap(True)
-        self.error_label.setMaximumHeight(38)
+        self.error_label.setMaximumHeight(68)
         self.error_label.setStyleSheet("color:#f2b4c7;font-size:13px")
         box.addWidget(self.error_label)
         self.error_label.hide()
@@ -70,7 +70,10 @@ QWidget#floatingCanvas QWidget#sentenceView{font-size:17px;font-weight:550}
         self.error_timer.setSingleShot(True)
         self.error_timer.timeout.connect(self.error_label.hide)
         self.retry=QPushButton("恢复后台生成"); self.retry.clicked.connect(lambda:main.safe(main.engine.retry_generation)); box.addWidget(self.retry); self.retry.hide()
-        self.progress=QProgressBar(); self.progress.setRange(0,1000); box.addWidget(self.progress)
+        self.progress = ClickableProgressBar(); self.progress.setRange(0, 1000)
+        self.progress.setToolTip("点击进度条可跳转到对应句子")
+        self.progress.seek_requested.connect(lambda ratio: main.safe(lambda: main.engine.seek_ratio(ratio)))
+        box.addWidget(self.progress)
         row = QHBoxLayout()
         row.setSpacing(11)
         self.previous = PlayerButton("previous", lambda: main.safe(lambda: main.engine.move_sentence(-1)))
@@ -97,12 +100,19 @@ QWidget#floatingCanvas QWidget#sentenceView{font-size:17px;font-weight:550}
         self.sentence_gap.valueChanged.connect(main.set_gap_value)
         row.addWidget(self.sentence_gap); row.addStretch(); box.addLayout(row)
         row = QHBoxLayout()
+        row.setSpacing(8)
         self.model_status = QPushButton()
         self.model_status.setIconSize(QSize(10, 10))
+        self.model_status.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
         self.model_status.clicked.connect(main.show_model_settings)
         self.model_status.setStyleSheet("QPushButton {padding: 4px 9px; font-size: 13px;}")
         row.addWidget(self.model_status)
-        row.addStretch()
+        self.model_detail_label = QLabel()
+        self.model_detail_label.setObjectName("hint")
+        self.model_detail_label.setTextFormat(Qt.TextFormat.PlainText)
+        self.model_detail_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        row.addWidget(self.model_detail_label, 1)
+        row.addStretch(0)
         box.addLayout(row)
         self.scene=QGraphicsScene(self); self.proxy=self.scene.addWidget(self.canvas)
         self.scene.setSceneRect(0,0,self.CANVAS_WIDTH,self.CANVAS_HEIGHT)
@@ -127,6 +137,17 @@ QWidget#floatingCanvas QWidget#sentenceView{font-size:17px;font-weight:550}
         self.model_status.setText(label)
         self.model_status.setToolTip(detail)
         self.model_status.setAccessibleDescription(detail)
+        if state == "available":
+            self.model_detail_label.clear()
+            self.model_detail_label.hide()
+            self.model_status.parentWidget().layout().setStretch(2, 1)
+        else:
+            short = detail.split(" · ", 1)[-1]
+            metrics = self.model_detail_label.fontMetrics()
+            self.model_detail_label.setText(metrics.elidedText(short, Qt.TextElideMode.ElideRight, 260))
+            self.model_detail_label.setToolTip(detail)
+            self.model_detail_label.show()
+            self.model_status.parentWidget().layout().setStretch(2, 0)
 
     @property
     def content_scale(self):
@@ -170,7 +191,7 @@ QWidget#floatingCanvas QWidget#sentenceView{font-size:17px;font-weight:550}
         self.error_label.setText(message)
         self.error_label.setToolTip(message)
         self.error_label.show()
-        self.error_timer.start(10000)
+        self.error_timer.start(15000)
 
     def update_state(self,state):
         engine=self.main.engine
@@ -181,7 +202,7 @@ QWidget#floatingCanvas QWidget#sentenceView{font-size:17px;font-weight:550}
         self.caption.setText(caption)
         self.sentence.show_sentence(engine.segments, state["segment"] - 1)
         self.time.setText(timeline_text(state))
-        self.hint.setText("未生成部分为估算；时间按原速音频计算" if state["total_estimated"] else "已播放时长 | 总时长 · 原速音频时间")
+        self.hint.setText("未生成部分为估算 · 原速时长（不含停顿）" if state["total_estimated"] else "原速音频时长（不含停顿）")
         self.buffer_label.setText(state["buffer_summary"])
         self.retry.setVisible(bool(state["generation_error"]))
         self.retry.setToolTip(state["generation_error"])
@@ -195,7 +216,6 @@ QWidget#floatingCanvas QWidget#sentenceView{font-size:17px;font-weight:550}
         self.volume.blockSignals(True); self.volume.setValue(state['volume']); self.volume.blockSignals(False)
         self.volume_label.setText(f"{state['volume']}%")
         self.sentence_gap.blockSignals(True); self.sentence_gap.setValue(state['sentence_gap_seconds']); self.sentence_gap.blockSignals(False)
-        self.hint.setText(self.hint.text()+"（不含额外停顿）")
 
     def closeEvent(self,event):
         event.ignore()

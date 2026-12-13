@@ -4,9 +4,9 @@ from functools import lru_cache
 from html import escape
 from math import ceil, cos, floor, radians, sin
 
-from PySide6.QtCore import QEasingCurve, QPointF, QRectF, QSize, Qt, QVariantAnimation
+from PySide6.QtCore import QEasingCurve, QPointF, QRectF, QSize, Qt, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QFontMetricsF, QIcon, QPainter, QPainterPath, QPen, QPixmap, QPolygonF, QTextLayout, QTextOption
-from PySide6.QtWidgets import QPushButton, QSizePolicy, QWidget
+from PySide6.QtWidgets import QProgressBar, QPushButton, QSizePolicy, QWidget
 
 from .text import Segment
 
@@ -60,7 +60,7 @@ class SentenceView(QWidget):
 
         if not self.segments:
             painter.setPen(QColor("#b3a8c3"))
-            painter.drawText(frame.adjusted(18, 0, -18, 0), Qt.AlignmentFlag.AlignCenter, self.placeholder)
+            painter.drawText(frame.adjusted(18, 0, -18, 0), Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, self.placeholder)
             return
 
         center = frame.center().y()
@@ -136,6 +136,22 @@ class SentenceView(QWidget):
                 line.draw(painter, QPointF(bounds.left(), y))
 
 
+class ClickableProgressBar(QProgressBar):
+    seek_requested = Signal(float)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton and self.width() > 0:
+            ratio = max(0.0, min(1.0, event.position().x() / self.width()))
+            self.seek_requested.emit(ratio)
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+
 class PlayerButton(QPushButton):
     def __init__(self, action, callback, primary=False):
         super().__init__()
@@ -162,7 +178,7 @@ class PlayerButton(QPushButton):
             "resume": ("play", "继续朗读", "Ctrl+Alt+P"),
             "next": ("next", "下一句", ""),
             "stop": ("stop", "停止", "Ctrl+Alt+S"),
-            "clipboard": ("clipboard", "朗读剪贴板", "Ctrl+Alt+R"),
+            "clipboard": ("clipboard", "朗读剪贴板内容", "Ctrl+Alt+R"),
             "settings": ("settings", "设置", ""),
         }[action]
         self.setIcon(_player_icon(icon))
@@ -189,14 +205,19 @@ def _player_icon(action):
         elif action == "play":
             painter.drawPolygon(QPolygonF([QPointF(8, 4), QPointF(20, 12), QPointF(8, 20)]))
         elif action == "clipboard":
+            speaker = QPolygonF([
+                QPointF(4.0, 9.2),
+                QPointF(8.2, 9.2),
+                QPointF(13.4, 4.8),
+                QPointF(13.4, 19.2),
+                QPointF(8.2, 14.8),
+                QPointF(4.0, 14.8),
+            ])
+            painter.drawPolygon(speaker)
             painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.setPen(QPen(QColor(color), 1.65, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-            painter.drawRoundedRect(QRectF(5.5, 5, 13, 16), 2, 2)
-            painter.drawLine(QPointF(9, 11.5), QPointF(15, 11.5))
-            painter.drawLine(QPointF(9, 15.5), QPointF(15, 15.5))
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(color))
-            painter.drawRoundedRect(QRectF(8.5, 2.5, 7, 5), 1.5, 1.5)
+            painter.setPen(QPen(QColor(color), 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            painter.drawArc(QRectF(12.2, 8.2, 6.2, 7.6), -50 * 16, 100 * 16)
+            painter.drawArc(QRectF(13.6, 5.2, 8.2, 13.6), -52 * 16, 104 * 16)
         elif action == "settings":
             points = []
             for tooth in range(8):
