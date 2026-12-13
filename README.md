@@ -163,12 +163,12 @@ moe-voice-reader --dub-input script.txt --dub-output voiceover.mp3 --dub-gap 0.5
 
 - 程序启动时不会自动读取剪贴板，仅在你触发朗读、主动点击「从剪贴板一键粘贴」或点击「从剪贴板填入」时读取。
 - API Key 仅存在本机安全存储中：Windows 使用当前用户的 DPAPI 加密，macOS 使用系统钥匙串（无钥匙串时降级为 `0600` 受限文件），Linux 使用 Secret Service 密钥环（无桌面密钥环时降级为 `0600` 受限文件）。
-- 默认数据目录：Windows 为 `%LOCALAPPDATA%\FishVoiceReader`，macOS 为 `~/Library/Application Support/FishVoiceReader`，Linux 为 `~/.local/share/FishVoiceReader`；通过 `desktop-reader.cmd` 或 `./scripts/start.sh` 启动时保存在项目目录中。
+- 默认数据目录：Windows 为 `%LOCALAPPDATA%\FishVoiceReader`，macOS 为 `~/Library/Application Support/FishVoiceReader`，Linux 为 `~/.local/share/FishVoiceReader`；通过 `./scripts/start.sh` 启动时保存在项目目录中。
 - 悬浮置顶、断点续播与启停自动清理临时缓存已默认启用；系统代理、托盘收起与缓存目录清理入口收纳在基本设置底部的「▸ 高级选项」中。
 
-### 从源码运行与测试
+### 从源码运行与打包构建
 
-需要 **Python 3.11**：
+需要 **Python 3.11+**：
 
 ```powershell
 # Windows
@@ -183,19 +183,17 @@ chmod +x scripts/start.sh
 ./scripts/start.sh
 ```
 
-运行离线测试、自检与打包（使用静音 MP3 与模拟网络，无需 API Key）：
+运行离线自检与本地打包（使用静音 MP3 离线测试，无需 API Key）：
 
 ```powershell
 # Windows
-.\.venv-desktop\Scripts\python.exe -m unittest discover -s tests -p "test_desktop*.py"
 .\.venv-desktop\Scripts\python.exe desktop_main.py --self-check build\self-check.json
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-desktop.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-installer.ps1 -MakeNsisPath "<makensis.exe路径>"
 ```
 
 ```bash
-# macOS / Linux 测试与打包
-python3 -m unittest discover -s tests -p "test_desktop*.py"
+# macOS / Linux 打包与自检
 ./scripts/build-macos.sh   # macOS 生成 .app 与 .dmg
 ./scripts/build-linux.sh   # Linux 生成可分发目录与 .tar.gz（需 libegl1/libxcb-cursor0 等 Qt 系统库）
 ```

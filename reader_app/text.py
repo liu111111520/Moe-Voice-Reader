@@ -120,7 +120,7 @@ def build_segments(messages: list[Message], both=False) -> list[Segment]:
         if not both and message.role != "assistant": continue
         text = clean_text(message.text)
         if both and text:
-            text = ("用户说：" if message.role == "user" else "ChatGPT 回答：") + text
+            text = ("用户说：" if message.role == "user" else "助手回答：") + text
         # One independently cached utterance per sentence gives exact sentence
         # navigation without guessing a seek position inside a generated MP3.
         for sentence in reading_sentences(text):
@@ -150,7 +150,7 @@ def document_id(messages: list[Message], both: bool, voice: str) -> str:
 
 
 def validate_text(text: str):
-    if not text.strip(): raise ReaderError("剪贴板没有文字，请先点击 ChatGPT 回答的复制按钮。")
+    if not text.strip(): raise ReaderError("剪贴板没有文字，请先复制需要朗读的文本。")
     if len(text) > 200000: raise ReaderError("文字超过 20 万字符，请缩小内容范围。")
     if re.search(r"\bsk-(?:fish-|proj-)?[A-Za-z0-9_-]{20,}", text):
         raise ReaderError("内容疑似包含 API Key，已停止，不会上传。")
