@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from pathlib import Path
+import sys
 
 from PySide6.QtCore import QSignalBlocker, Qt, QTimer, QUrl
 from PySide6.QtGui import QAction, QColor, QDesktopServices, QFont, QIcon, QPainter, QPixmap
@@ -30,7 +31,7 @@ from PySide6.QtWidgets import (
 
 from . import APP_NAME, VERSION
 from .audio import inspect_mp3
-from .config import ConfigStore, MODEL, ReaderError, VOICE_PRESETS, VOICE_PRESET_NAMES, validate_voice_id
+from .config import ConfigStore, DEFAULT_HOME, MODEL, ReaderError, VOICE_PRESETS, VOICE_PRESET_NAMES, validate_voice_id
 from .dubbing import DubbingController
 from .floating import FloatingPlayer
 from .network import FishClient
@@ -127,8 +128,8 @@ class ReaderWindow(QMainWindow):
         self.setWindowTitle(f"{APP_NAME} {VERSION} · 设置与配音")
         self.setWindowIcon(app_icon())
         self.setAttribute(Qt.WidgetAttribute.WA_QuitOnClose, False)
-        self.resize(840, 720)
-        self.setMinimumSize(680, 500)
+        self.resize(840, 810)
+        self.setMinimumSize(680, 520)
         self.setStyleSheet(STYLE)
         self._build()
         self.settings_save_timer = QTimer(self)
@@ -256,11 +257,25 @@ class ReaderWindow(QMainWindow):
         key_title.setObjectName("cardTitle")
         key_box.addWidget(key_title)
         explain = QLabel(
-            "为什么要填 API Key？本程序是纯本地工具，语音由 Fish Audio 官方免费模型（s3-pro-free）直接生成，"
-            "必须凭个人免费 Key 才能请求官方接口。官方 API 定价 $0、无需充值，Key 仅加密保存在你的本机。\n"
-            "因官网登录需本人验证无法静默代注册，按下面两步约 30 秒即可完成："
+            "<div style='line-height:1.5'>"
+            "<b style='color:#70d7a2'>完全免费 · 不需要在 Fish Audio 充值一分钱！</b><br>"
+            "本软件纯本地运行、无中转服务器也不收取任何费用；语音由 Fish Audio 官方免费大模型 "
+            "<code>s3-pro-free</code> 直接生成，官网仅用个人免费 Key 做防滥用登记（全程零充值、零绑卡，Key 仅以 DPAPI 加密存在你本机）。<br>"
+            "<span style='color:#c9c2dc'>官方价格表原文：</span>"
+            "<code>s3-pro-free | $0.00 / M UTF-8 bytes</code>"
+            "（<i>\"Try S3 Pro for free: send model: s3-pro-free. It is the same model at $0\"</i>）"
+            " · <a style='color:#c3a6e5' href='https://docs.fish.audio/developer-guide/models-pricing/pricing-and-rate-limits'>查看官方 $0 免费公告 ↗</a><br>"
+            "<span style='color:#b8b2cc'>程序每次合成前都会核对官方 $0 价格表，绝不切换到付费模型；因官网需本人验证无法后台代注册，按下方两步 30 秒即可完成：</span>"
+            "</div>"
         )
         explain.setObjectName("explainBox")
+        explain.setTextFormat(Qt.TextFormat.RichText)
+        explain.setOpenExternalLinks(True)
+        explain.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextBrowserInteraction
+            | Qt.TextInteractionFlag.LinksAccessibleByMouse
+            | Qt.TextInteractionFlag.LinksAccessibleByKeyboard
+        )
         explain.setWordWrap(True)
         key_box.addWidget(explain)
 
@@ -498,8 +513,11 @@ class ReaderWindow(QMainWindow):
         cli_row = QHBoxLayout()
         self.dub_cli_preview = QLineEdit()
         self.dub_cli_preview.setReadOnly(True)
+        exe_cmd = f'"{Path(sys.executable).resolve()}"' if getattr(sys, "frozen", False) else "FishVoiceReader.exe"
+        home_arg = "" if self.config.home == DEFAULT_HOME.resolve() else f' --home "{self.config.home}"'
+        prefix = "& " if getattr(sys, "frozen", False) else ""
         self.dub_cli_preview.setText(
-            f'FishVoiceReader.exe --home "{self.config.home}" --dub-input script.txt --dub-output voiceover.mp3 --dub-gap 0.5'
+            f'{prefix}{exe_cmd}{home_arg} --dub-input script.txt --dub-output voiceover.mp3 --dub-gap 0.5'
         )
         self.dub_copy_cli_button = self.button("复制命令", self._copy_dub_cli)
         cli_row.addWidget(self.dub_cli_preview, 1)
@@ -548,7 +566,10 @@ class ReaderWindow(QMainWindow):
 
     def paste_and_save_key(self):
         raw = self.clipboard_reader() or ""
-        cleaned = raw.strip().strip("\"'")
+        cleaned = raw.strip()
+        if cleaned.upper().startswith("FISH_API_KEY="):
+            cleaned = cleaned.split("=", 1)[1].strip()
+        cleaned = cleaned.strip("\"'")
         if not cleaned or not cleaned.isascii() or any(ch.isspace() for ch in cleaned):
             raise ReaderError("剪贴板里没有有效的 Fish Audio API Key，请先在官网复制 Key。")
         if cleaned.startswith("http://") or cleaned.startswith("https://"):
@@ -710,11 +731,17 @@ class ReaderWindow(QMainWindow):
             raise ReaderError("请先生成并导出一段配音。")
         out_file = Path(self.last_dub_result["output_mp3"])
         inspect_mp3(out_file.read_bytes())
-        text = self.dub_text.toPlainText()
-        if text.strip():
-            self.messages = [Message("assistant", text)]
+        timeline = self.last_dub_result.get("timeline") or []
+        voice_id = self.last_dub_result.get("voice_id") or self.config.settings.voice_id
+        msgs = [Message("assistant", item["text"]) for item in timeline if item.get("text")]
+        if not msgs:
+            text = self.dub_text.toPlainText().strip()
+            if text:
+                msgs = [Message("assistant", text)]
+        if msgs:
+            self.messages = msgs
             self.both = False
-            self.engine.load(self.messages)
+            self.engine.load(self.messages, voice_id=voice_id)
             self.engine.start(from_beginning=True)
 
     def open_dubbing_dir(self):
@@ -830,7 +857,9 @@ class ReaderWindow(QMainWindow):
 
     def _model_status(self, state, label, detail, *, key_needed=False):
         self.model_key_needed = key_needed
+        colors = {"available": "#70d7a2", "unavailable": "#f18f9d", "pending": "#b9b4cb"}
         self.connection.setText(f"{MODEL} · {label} · {detail}")
+        self.connection.setStyleSheet(f"color:{colors.get(state, '#b9b4cb')};font-size:11px")
         self.floating.set_model_status(state, label, f"{MODEL} · {detail}")
 
     def _prepare_model_check(self, *, guide_key=False):

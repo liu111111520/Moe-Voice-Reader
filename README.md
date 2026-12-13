@@ -1,95 +1,173 @@
+<div align="center">
+
+<img src="assets/reader.ico" width="76" alt="萌音朗读图标">
+
 # 萌音朗读 · Moe Voice Reader
 
-**用 Fish Audio 免费模型和甜甜的萌妹音朗读剪贴板里的文字，也支持一键导出视频配音与字幕。**
+**用 Fish Audio 官方 `$0` 免费大模型，把剪贴板文字读给你听，还能一键给 AI 视频生成配音与字幕。**
 
-桌面版使用 Fish Audio 的免费语音合成模型 `s3-pro-free`。内置四种预设：甜妹（默认）、清冷御姐、暖男、冷面总裁；也支持自定义 Fish Audio 音色。复制聊天回复、文章或脚本后按 `Ctrl+Alt+R` 即可朗读；在「开发者配音」页或命令行中还能一键合成整段 MP3 与 SRT 字幕，直接接入任意 AI 视频生成流程。
+<p>
+  <a href="https://github.com/liu111111520/Moe-Voice-Reader/releases/latest">
+    <img src="https://img.shields.io/github/v/release/liu111111520/Moe-Voice-Reader?label=最新版本&color=8a64a1&style=for-the-badge" alt="最新版本">
+  </a>
+  <img src="https://img.shields.io/badge/Windows-11%20x64-292c38?style=for-the-badge&logo=windows" alt="Windows 11 x64">
+  <img src="https://img.shields.io/badge/Model-s3--pro--free%20(%240)-2ea043?style=for-the-badge" alt="Fish Audio s3-pro-free $0">
+  <a href="LICENSE">
+    <img src="https://img.shields.io/github/license/liu111111520/Moe-Voice-Reader?label=协议&color=5a4d67&style=for-the-badge" alt="MIT License">
+  </a>
+</p>
 
-## 先听一段
+<p>
+  <a href="https://github.com/liu111111520/Moe-Voice-Reader/releases/latest/download/Moe-Voice-Reader-Setup.exe">
+    <strong>⬇ 下载 Windows 安装包（Moe-Voice-Reader-Setup.exe）</strong>
+  </a>
+  &nbsp;·&nbsp;
+  <a href="#先听一段效果">🎧 试听演示音频</a>
+  &nbsp;·&nbsp;
+  <a href="#30-秒上手">⚡ 30 秒上手</a>
+  &nbsp;·&nbsp;
+  <a href="#开发者配音与-ai-视频集成">🎬 开发者配音</a>
+</p>
 
-点 ▶ 在这里试听。GitHub 播放器默认静音，点扬声器图标开启声音。
+</div>
+
+---
+
+> [!IMPORTANT]
+> **完全免费 · 不需要在 Fish Audio 充值一分钱！**
+>
+> 本软件为纯本地桌面工具，没有任何中转服务器、不收一分钱费用。语音直接调用 Fish Audio 官方免费模型 **`s3-pro-free`**。
+> Fish Audio 官方文档明文标注：**`s3-pro-free` | `$0.00 / M UTF-8 bytes`**（*“Try S3 Pro for free: send `model: s3-pro-free`. It is the same model at $0 under fair-use limits”*）。
+> 官网仅要求登记个人免费 API Key 用于防滥用限流，**全程零充值、零绑卡**；程序每次合成前也会自动核对官方 `$0` 价格表，绝不切换到付费模型。
+> 👉 [查看 Fish Audio 官方 `$0` 价格公告](https://docs.fish.audio/developer-guide/models-pricing/pricing-and-rate-limits) · [免费创建 API Key](https://fish.audio/app/api-keys)
+
+---
+
+## 先听一段效果
+
+点击 ▶ 在这里试听内置「甜妹」音色效果（GitHub 播放器默认静音，请点扬声器图标开启声音）：
 
 https://github.com/user-attachments/assets/72ea63e2-28ac-4ccb-83dc-8f67d9fe3bd2
 
-这段音频由 `s2.1-pro-free` 使用内置音色实际生成。[下载原始 MP3](docs/media/mengmei-demo.mp3?raw=true) · [Fish Audio 音色页](https://fish.audio/m/f82e3885ac22468eb6c773b96f2c5752/)
+<sub>试听音频由 Fish Audio 免费模型实际生成 · <a href="docs/media/mengmei-demo.mp3?raw=true">下载原始 MP3</a> · <a href="https://fish.audio/m/f82e3885ac22468eb6c773b96f2c5752/">查看音色主页</a></sub>
 
-## 下载与安装
+---
 
-**[下载 Windows 安装包（`.exe`）](https://github.com/liu111111520/Moe-Voice-Reader/releases/latest/download/Moe-Voice-Reader-Setup.exe)**
+## 核心特性一览
 
-适用于 **Windows 11 64 位（x64）**。下载后双击安装包，按向导安装，再从开始菜单打开「萌音朗读」。安装包已带上运行库，无需另外安装 Python 或申请管理员权限。
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🎀 4 种精选预设 + 音色库扩展</h3>
+      内置 <strong>甜妹（默认）</strong>、<strong>清冷御姐</strong>、<strong>暖男</strong>、<strong>冷面总裁</strong>；也支持一键跳转 Fish Audio 音色库复制任意 <code>reference_id</code>，切换预设时会自动记住你的自定义音色。
+    </td>
+    <td width="50%" valign="top">
+      <h3>🔊 极简置顶悬浮播放器</h3>
+      复制任意回答或文本，按 <code>Ctrl+Alt+R</code> 或点击右上角<strong>喇叭图标</strong>即刻开读。支持实时高亮当前句、点击进度条跳句、0.5×–1.5× 语速与 0.5 秒精度停顿。
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🎬 开发者配音模式（MP3 + SRT）</h3>
+      输入或导入台词脚本，一键合成并无缝拼接导出完整 <strong>MP3 音频</strong>与同步 <strong>SRT 时间轴字幕</strong>；同时开放命令行无头接口，方便任意 AI 视频工具直接调用配音。
+    </td>
+    <td width="50%" valign="top">
+      <h3>🛡️ $0 核价护栏 + 本机 DPAPI 加密</h3>
+      自动检测可用性并透传具体诊断原因；API Key 仅使用当前 Windows 用户的 DPAPI 加密保存在本机，悬浮置顶、断点续播与启停清缓存默认开启，开箱即用。
+    </td>
+  </tr>
+</table>
 
-第一次打开时，设置页会说明为何需要个人 API Key，并提供两步快速引导（① 打开官网免费创建 Key → ② 一键从剪贴板粘贴并保存）。**保存后即自动检测连通性，且仅使用 Fish Audio S3 Pro Free（`s3-pro-free`）合成语音。官方 API 价格为 $0，无需充值。** 从旧版本升级时，已保存的 Key 和音色会随配置迁移。[获取 API Key](https://fish.audio/app/api-keys) · [官方 API 定价](https://fish.audio/app/developers/)
-
-安装包未做代码签名，Windows 可能显示未知发布者提示。[版本与 SHA-256 校验值](https://github.com/liu111111520/Moe-Voice-Reader/releases/latest)
+---
 
 ## 界面预览
 
-**悬浮播放器**会突出显示正在读的句子。右上角喇叭按钮朗读剪贴板，播放、切句、进度条跳转、语速、音量和句间停顿都可以直接调整。
+<div align="center">
 
-<img src="docs/media/player.png" width="460" alt="悬浮播放器正在朗读，显示当前句、进度、喇叭按钮与模型状态">
+**悬浮播放器**：喇叭按钮朗读、实时字幕居中、进度条点击跳句、底部模型可用状态一目了然
 
-**基本设置页**提供 2 步 API Key 引导、内置与自定义音色选择、底部常驻保存栏以及可折叠的高级选项。
+<img src="docs/media/player.png" width="440" alt="萌音朗读悬浮播放器界面">
 
-<img src="docs/media/settings.png" width="780" alt="基本设置页展示模型状态、API Key 引导、音色选择与常驻保存栏">
+<br><br>
 
-## 从源码运行
+**基本设置**：官方 `$0` 免费公告说明、2 步一键接入 Key、底部常驻「保存设置」栏
 
-需要 **Windows 11**、**64 位 Python 3.11** 和自己的 Fish Audio API Key。下载或克隆源码后，在项目目录打开 PowerShell，运行
+<img src="docs/media/settings.png" width="760" alt="萌音朗读基本设置界面">
+
+<br><br>
+
+**开发者配音**：一站式导出 MP3 配音 + SRT 字幕，并支持 AI 视频自动化命令行调用
+
+<img src="docs/media/dubbing.png" width="760" alt="萌音朗读开发者配音界面">
+
+</div>
+
+---
+
+## 30 秒上手
+
+1. **[下载并运行 `Moe-Voice-Reader-Setup.exe`](https://github.com/liu111111520/Moe-Voice-Reader/releases/latest/download/Moe-Voice-Reader-Setup.exe)**（Windows 11 x64，自带运行库，无需安装 Python，无需管理员权限）。
+2. 从开始菜单打开 **「萌音朗读」**，首次使用会自动引导到设置页：
+   - 点 **「① 打开 Fish Audio 获取免费 Key」** → 登录官网点 **Create API Key** 并复制（不需要充值）。
+   - 回到软件点 **「② 从剪贴板一键粘贴并保存」** → 自动加密保存并完成模型检测，左下角亮起绿灯 **「模型可用」**。
+3. 复制任意文章、聊天回答或代码说明，按下 **`Ctrl+Alt+R`**（或点击播放器右上角喇叭按钮）开始收听。
+
+| 操作 | 全局快捷键 |
+| --- | --- |
+| 朗读当前剪贴板 | `Ctrl+Alt+R` |
+| 暂停 / 继续朗读 | `Ctrl+Alt+P` |
+| 停止朗读 | `Ctrl+Alt+S` |
+
+> <sub>安装包未购买商用代码签名，Windows SmartScreen 首次运行可能弹出未知发布者提示；点击「更多信息 → 仍要运行」即可，可在 <a href="https://github.com/liu111111520/Moe-Voice-Reader/releases/latest">Release 页</a> 核对 <code>SHA256SUMS.txt</code>。</sub>
+
+---
+
+## 开发者配音与 AI 视频集成
+
+切换到主窗口的 **「开发者配音」** 标签页，可导入 `.txt` / `.md` 脚本或粘贴台词，设定音色与段间停顿（默认 `0.5 秒`）后一键导出完整 `.mp3` 与 `.srt` 字幕。
+
+也支持在外部 AI 视频生成脚本或工作流中通过**命令行无头模式**直接调用（使用你本机已保存的免费 Key，不弹窗、复用缓存）：
+
+```powershell
+FishVoiceReader.exe --dub-input script.txt --dub-output voiceover.mp3 --dub-gap 0.5
+```
+
+可选参数：`--dub-text "直接传台词"` · `--dub-voice <32位音色ID>` · `--dub-srt out.srt` · `--dub-json report.json` · `--home <数据目录>`。
+
+---
+
+<details>
+<summary><strong>隐私说明、源码运行与打包构建（点击展开）</strong></summary>
+
+### 隐私与数据目录
+
+- 程序启动时不会自动读取剪贴板，仅在你触发朗读、主动点击「从剪贴板一键粘贴」或点击「从剪贴板填入」时读取。
+- API Key 通过 Windows DPAPI 加密保存在本机；直接运行安装包或 EXE 时数据目录为 `%LOCALAPPDATA%\FishVoiceReader`，通过 `desktop-reader.cmd` 启动时保存在项目目录 `data\` 下。
+- 悬浮置顶、断点续播与启停自动清理临时缓存已默认启用；系统代理、托盘收起与缓存目录清理入口收纳在基本设置底部的「▸ 高级选项」中。
+
+### 从源码运行与测试
+
+需要 **Windows 11 x64** 与 **Python 3.11**：
 
 ```powershell
 py -3.11 -m venv .venv-desktop
 .\.venv-desktop\Scripts\python.exe -m pip install -r requirements-desktop.txt
+.\.venv-desktop\Scripts\python.exe desktop_main.py
 ```
 
-1. 双击 `desktop-reader.cmd` 打开播放器。
-2. 第一次使用，在设置页点 `① 打开 Fish Audio 获取免费 Key`，复制后点 `② 从剪贴板一键粘贴并保存`（即自动完成检测）。
-3. 复制任意回答或文本后按 `Ctrl+Alt+R`，或点播放器右上角的喇叭图标开始朗读。
-
-## 朗读、换音色与开发者配音
-
-| 操作 | 快捷键 |
-| --- | --- |
-| 读取当前剪贴板并朗读 | `Ctrl+Alt+R` |
-| 暂停或继续 | `Ctrl+Alt+P` |
-| 停止朗读 | `Ctrl+Alt+S` |
-
-- **切换预设**：在基本设置的「选择音色」中选甜妹、清冷御姐、暖男或冷面总裁，底部提示有未保存更改时点击右下角常驻的「保存设置」。
-- **添加自定义音色**：在「音色市场」试听并复制 `reference_id`，填入音色 ID 栏并保存。切回预设时不会忘记最近保存的自定义音色；下拉选择「自定义音色」可找回。点「试听已保存音色」可试听。[Fish Audio 音色库](https://fish.audio/app/voice-library/)
-- **开发者配音模式（视频配音 + 字幕导出）**：切换到「开发者配音」标签页，导入或粘贴视频脚本，设置音色与段间停顿后点击「生成并导出 MP3」，即可导出无缝拼接的完整 MP3 与对应 `.srt` 字幕。
-- **AI 视频脚本无头调用**：外部脚本或 AI 生成视频流水线可直接调用命令行自动合成并导出：
-  ```powershell
-  FishVoiceReader.exe --dub-input script.txt --dub-output voiceover.mp3 --dub-gap 0.5
-  ```
-- **想后台听**，可以把窗口缩到系统托盘。彻底退出可使用托盘菜单。
-
-## 免费模型与自动检测
-
-- **启动及保存后自动检测。** 保存 Key、切换音色或代理设置后会自动核对官方价格与可用性；朗读或配音任意一句成功也会同步更新为「模型可用」。
-- **核价与防付费保护。** 桌面版固定请求 `s3-pro-free`（5 分钟会话缓存 + 失败即清）。官方价格表确认它为 `$0` 才发出合成请求，程序也不会切换到付费模型。
-- **诊断可见。** 网络、代理或权限失败时会在界面直接展示原因及底层连接提示。免费模型的可用范围和最终计费由 Fish Audio 决定。[Fish Audio 官方价格表](https://docs.fish.audio/developer-guide/models-pricing/pricing-and-rate-limits)
-
-## 隐私和缓存
-
-程序在启动时不会读取剪贴板。自动检测只使用固定测试短句。朗读与配音时，程序把未命中缓存的文本片段发给 Fish Audio。
-
-API Key 使用当前 Windows 用户的 DPAPI 加密保存在本机。直接运行 EXE 或 `desktop_main.py` 时，默认数据目录为 `%LOCALAPPDATA%\FishVoiceReader`。通过 `desktop-reader.cmd` 启动时，数据放在脚本所在目录下的 `data` 中。也可以用 `--home` 指定位置。
-
-悬浮置顶、断点续播与启停自动清理临时缓存已默认常开；高级选项（代理、托盘与缓存目录）默认折叠在设置页底部。
-
-## 测试和打包
-
-在普通 Windows 桌面会话中运行以下命令。离线测试使用程序生成的静音 MP3 和模拟网络，可在没有 API Key 的情况下运行。
+运行离线测试、自检与打包（使用静音 MP3 与模拟网络，无需 API Key）：
 
 ```powershell
-.\.venv-desktop\Scripts\python.exe -m unittest discover -s tests -p 'test_desktop*.py'
+.\.venv-desktop\Scripts\python.exe -m unittest discover -s tests -p "test_desktop*.py"
 .\.venv-desktop\Scripts\python.exe desktop_main.py --self-check build\self-check.json
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-desktop.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-installer.ps1 -MakeNsisPath "<makensis.exe路径>"
 ```
 
-打包输出位于 `dist\FishVoiceReader`。移动打包版时，请保留 EXE 和同目录的 `_internal` 文件夹。离线自检会生成 JSON 报告和测试界面截图。
+</details>
 
-要生成双击安装包，先完成上面的打包步骤，再用 NSIS 3.13 执行 `scripts/build-installer.ps1`，通过 `-MakeNsisPath` 指定 `makensis.exe` 的路径。安装包和校验值输出到 `dist/installer`。[运行库许可证与对应源码](installer/THIRD-PARTY-NOTICES.txt)
+---
 
 ## 许可证
 
-项目源码采用 [MIT 许可证](LICENSE)。试听音频仅用于展示本项目的朗读效果。Fish Audio 在线服务、音色与音频的使用适用其各自的条款。[Fish Audio 服务条款](https://fish.audio/terms/)
+项目源码采用 [MIT 许可证](LICENSE)，打包附带运行库许可证与源码指引见 [THIRD-PARTY-NOTICES.txt](installer/THIRD-PARTY-NOTICES.txt)。Fish Audio 在线服务与音色适用 [Fish Audio 服务条款](https://fish.audio/terms/)。

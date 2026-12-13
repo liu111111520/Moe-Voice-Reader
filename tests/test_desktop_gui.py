@@ -87,16 +87,21 @@ class GuiTests(unittest.TestCase):
 
         # Quick paste-and-save guide reads clipboard once and triggers model check.
         self.window.open_from_launcher(check_on_launch=True)
-        self.window.clipboard_reader = lambda: '  "pasted-key-demo"  '
+        self.window.clipboard_reader = lambda: '  FISH_API_KEY="pasted-key-demo"  '
         self.window.paste_and_save_key()
         self.assertEqual(ConfigStore(self.home).get_key(), 'pasted-key-demo')
         self.assertEqual(self.probe.calls, ['你好。'])
         self.assertTrue(wait_for(lambda: self.window.floating.model_status.text() == '模型可用'))
+        APP.processEvents()
+        self.assertLess(self.window.floating.time.height(), 60)
+        self.assertGreaterEqual(self.window.floating.sentence.height(), 150)
 
     def test_developer_dubbing_exports_mp3_and_srt_and_supports_cancel(self):
         self.cfg.set_key('offline-dub-key'); self.cfg.save()
         self.window.show_dubbing()
         self.assertIs(self.window.tabs.currentWidget(), self.window.dubbing_tab)
+        non_default_voice = VOICE_PRESETS[1][1]
+        self.window.dub_voice_combo.setCurrentIndex(self.window.dub_voice_combo.findData(non_default_voice))
         self.window.dub_text.setPlainText('大家好，这是第一段视频配音。这是第二段配音内容！')
         self.assertIn('2 段', self.window.dub_stats.text())
         out_mp3 = self.home / 'exports' / 'demo-video.mp3'
@@ -115,6 +120,11 @@ class GuiTests(unittest.TestCase):
         self.assertIn('这是第二段配音内容！', srt_text)
         self.assertTrue(self.window.dub_preview_button.isEnabled())
         self.assertEqual(self.window.floating.model_status.text(), '模型可用')
+        calls_before_preview = len(self.api.calls)
+        self.window.preview_dubbing()
+        self.assertTrue(wait_for(lambda: self.window.engine.player.position() > 50))
+        self.assertEqual(len(self.api.calls), calls_before_preview)
+        self.window.engine.stop()
 
         # Cancellation halts remaining synthesis without writing file.
         self.api.delays = [300, 300]

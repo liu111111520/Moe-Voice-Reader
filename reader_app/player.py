@@ -4,7 +4,7 @@ import time
 from PySide6.QtCore import QObject, QTimer, QUrl, Signal, Qt
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 
-from .config import ConfigStore, ReaderError, valid_sentence_gap
+from .config import ConfigStore, ReaderError, valid_sentence_gap, validate_voice_id
 from .storage import Library, audio_key
 from .text import Message, Segment, build_segments, document_id, validate_text
 from .buffering import BufferPolicy
@@ -66,11 +66,13 @@ class PlaybackEngine(QObject):
         elif "生成" in message: self.generation_stage="tts"
         self.note = message; self._emit()
 
-    def load(self, messages: list[Message], both=False):
+    def load(self, messages: list[Message], both=False, *, voice_id: str | None = None):
         self.stop()
         self.policy=BufferPolicy()
         validate_text("\n".join(message.text for message in messages if both or message.role == "assistant"))
-        self.voice = self.config.settings.voice_id
+        target_voice = (voice_id or self.config.settings.voice_id).strip()
+        validate_voice_id(target_voice)
+        self.voice = target_voice
         self.segments = build_segments(messages, both)
         self.document = document_id(messages, both, self.voice)
         self.durations = {}
@@ -84,8 +86,7 @@ class PlaybackEngine(QObject):
 
     def start(self, selected_message=None, from_beginning=False, selected_segment=None):
         if not self.segments: raise ReaderError("没有可朗读内容，请先复制回答或导入对话。")
-        if self.config.settings.voice_id != self.voice:
-            raise ReaderError("音色设置已改变，请重新读取剪贴板或导入对话。")
+        validate_voice_id(self.voice)
         self.config.validate()
         if self.active and self.paused and selected_message is None and selected_segment is None and not from_beginning:
             self.pause_toggle(); return
